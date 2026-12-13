@@ -35,8 +35,16 @@ body{
 .hud-star{display:flex;align-items:center;gap:5px;font-size:15px;font-weight:800;color:#b8801f;background:#fdf0d5;padding:7px 13px;border-radius:999px;flex:0 0 auto}
 .hud-star span{color:var(--gold);font-size:16px}
 .stage{flex:1 1 auto;min-height:0;padding:0 16px 14px;position:relative}
-.home{height:100%;display:flex;flex-direction:column;justify-content:center;gap:18px;max-width:600px;margin:0 auto;padding-bottom:3vh}
-.home h1{font-size:clamp(30px,6vw,42px);margin:0 0 8px;letter-spacing:.05em}
+  .home{height:100%;overflow-y:auto;-webkit-overflow-scrolling:touch;display:flex;flex-direction:column;justify-content:flex-start;gap:18px;max-width:600px;margin:0 auto;padding:4px 0 3vh}
+  .home>*{flex:0 0 auto}
+  .home>*:first-child{margin-top:auto}
+  .home>*:last-child{margin-bottom:auto}
+  @media (min-aspect-ratio:4/3) and (min-width:760px){
+    .home{max-width:840px}
+    .home .cards{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+    .home .carditem{padding:12px 15px}
+  }
+  .home h1{font-size:clamp(30px,6vw,42px);margin:0 0 8px;letter-spacing:.05em}
 .home .sub{margin:0;color:var(--sub);font-size:15px;line-height:1.7}
 .cards{display:flex;flex-direction:column;gap:12px}
 .carditem{display:flex;align-items:center;gap:15px;width:100%;text-align:left;background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:15px 17px;cursor:pointer;font:inherit;color:inherit;box-shadow:0 1px 0 rgba(120,90,60,.05),0 14px 26px -22px rgba(90,60,30,.9);transition:transform .12s}
@@ -686,6 +694,140 @@ function buildConnect(level){
   return { kind:'connect', w:w, h:h, pairs:pairs, sol:segs };
 }
 
+/* ---------- 方形拼图（数织）：先切块，再验唯一解 ---------- */
+var SHK_FILL = ['#fbd8c4','#cfe0fa','#c3ebd6','#e6d6f7','#fae5b0','#f8cfd9','#d3ece8','#e8dfc8'];
+var SHK_EDGE = ['#d9663a','#3f7fd6','#2f9e6b','#8a5cc4','#c9921f','#c9668c','#3aa8a0','#a08a55'];
+function shkRectCells(w,r,c,rh,rw){
+  var o=[],i,j;
+  for(i=0;i<rh;i++) for(j=0;j<rw;j++) o.push((r+i)*w+(c+j));
+  return o;
+}
+function shkClueRects(w,h,cell,val){
+  var cr=(cell/w)|0, cc=cell%w, out=[], rh, rw, r0, c0;
+  for(rh=1;rh<=h;rh++){
+    if(val%rh) continue;
+    rw=val/rh; if(rw>w) continue;
+    for(r0=cr-rh+1;r0<=cr;r0++){
+      if(r0<0||r0+rh>h) continue;
+      for(c0=cc-rw+1;c0<=cc;c0++){
+        if(c0<0||c0+rw>w) continue;
+        out.push({r:r0,c:c0,rh:rh,rw:rw,cells:shkRectCells(w,r0,c0,rh,rw)});
+      }
+    }
+  }
+  return out;
+}
+function shkCands(w,h,clues){
+  var N=w*h, clueAt=new Array(N), i, j, m;
+  for(i=0;i<N;i++) clueAt[i]=-1;
+  for(i=0;i<clues.length;i++) clueAt[clues[i].cell]=i;
+  var cand=[], byCell=[];
+  for(i=0;i<N;i++) byCell.push([]);
+  for(i=0;i<clues.length;i++){
+    var rs=shkClueRects(w,h,clues[i].cell,clues[i].val);
+    for(j=0;j<rs.length;j++){
+      var R=rs[j], n=0;
+      for(m=0;m<R.cells.length;m++) if(clueAt[R.cells[m]]>=0) n++;
+      if(n!==1) continue;
+      R.clue=i;
+      var id=cand.length; cand.push(R);
+      for(m=0;m<R.cells.length;m++) byCell[R.cells[m]].push(id);
+    }
+  }
+  return {cand:cand, byCell:byCell};
+}
+/* 数解的个数（最多数到 cap）：每步挑'可选方框最少'的那一格，选不出就剪枝 */
+function shkCount(w,h,clues,cap){
+  var N=w*h, C=shkCands(w,h,clues), cand=C.cand, byCell=C.byCell;
+  var occ=new Uint8Array(N), sols=0;
+  function dfs(){
+    if(sols>=cap) return;
+    var best=-1, bestList=null, bestN=1e9, i, j, m;
+    for(i=0;i<N;i++){
+      if(occ[i]) continue;
+      var list=byCell[i], cnt=0;
+      for(j=0;j<list.length;j++){
+        var R=cand[list[j]], ok=true;
+        for(m=0;m<R.cells.length;m++) if(occ[R.cells[m]]){ ok=false; break; }
+        if(ok) cnt++;
+      }
+      if(cnt===0) return;
+      if(cnt<bestN){ bestN=cnt; best=i; bestList=list; if(cnt===1) break; }
+    }
+    if(best<0){ sols++; return; }
+    for(j=0;j<bestList.length;j++){
+      var R2=cand[bestList[j]], ok2=true;
+      for(m=0;m<R2.cells.length;m++) if(occ[R2.cells[m]]){ ok2=false; break; }
+      if(!ok2) continue;
+      for(m=0;m<R2.cells.length;m++) occ[R2.cells[m]]=1;
+      dfs();
+      for(m=0;m<R2.cells.length;m++) occ[R2.cells[m]]=0;
+      if(sols>=cap) return;
+    }
+  }
+  dfs();
+  return sols;
+}
+/* 把整个盘面递归切成 k 块（每块至少 2 格） */
+function shkPartition(w,h,k){
+  var rects=[{r:0,c:0,rh:h,rw:w,cells:shkRectCells(w,0,0,h,w)}], guard=0, i, j;
+  while(rects.length<k && guard++<200){
+    var idx=-1, mx=0;
+    for(i=0;i<rects.length;i++){
+      var a=rects[i].rh*rects[i].rw;
+      if(a>mx && a>=4){ mx=a; idx=i; }
+    }
+    if(idx<0) break;
+    var R=rects[idx], cuts=[];
+    if(R.rw>=2){ for(j=1;j<R.rw;j++){ if(R.rh*j>=2 && R.rh*(R.rw-j)>=2) cuts.push({v:1,at:j}); } }
+    if(R.rh>=2){ for(j=1;j<R.rh;j++){ if(R.rw*j>=2 && R.rw*(R.rh-j)>=2) cuts.push({v:0,at:j}); } }
+    if(!cuts.length){ rects.splice(idx,1); continue; }
+    var cut=cuts[(Math.random()*cuts.length)|0], A, B;
+    if(cut.v){
+      A={r:R.r,c:R.c,rh:R.rh,rw:cut.at};
+      B={r:R.r,c:R.c+cut.at,rh:R.rh,rw:R.rw-cut.at};
+    } else {
+      A={r:R.r,c:R.c,rh:cut.at,rw:R.rw};
+      B={r:R.r+cut.at,c:R.c,rh:R.rh-cut.at,rw:R.rw};
+    }
+    A.cells=shkRectCells(w,A.r,A.c,A.rh,A.rw);
+    B.cells=shkRectCells(w,B.r,B.c,B.rh,B.rw);
+    rects.splice(idx,1,A,B);
+  }
+  return rects;
+}
+function shkFallback(){
+  var clues=[], rects=[], i;
+  for(i=0;i<4;i++){
+    clues.push({cell:i, val:4});
+    rects.push({r:0,c:i,rh:4,rw:1,cells:shkRectCells(4,0,i,4,1)});
+  }
+  return {w:4,h:4,clues:clues,rects:rects};
+}
+function shkGen(w,h,k){
+  var tries=0;
+  while(tries++<60){
+    var rects=shkPartition(w,h,k);
+    if(rects.length<3) continue;
+    for(var a=0;a<12;a++){
+      var clues=rects.map(function(R){
+        var i=(Math.random()*R.cells.length)|0;
+        return {cell:R.cells[i], val:R.cells.length};
+      });
+      if(shkCount(w,h,clues,2)===1) return {w:w,h:h,clues:clues,rects:rects};
+    }
+  }
+  return null;
+}
+var SHK_DIMS = [[4,4,5],[4,4,5],[4,4,4],[5,5,7],[5,5,6],[5,5,6],[6,6,9],[6,6,8]];
+function buildShikaku(level){
+  var d = SHK_DIMS[Math.min(7, Math.max(0, level))];
+  var p=null, t=0;
+  while(!p && t++<40) p = shkGen(d[0], d[1], d[2]);
+  if(!p) p = shkFallback();
+  return { kind:'shikaku', w:p.w, h:p.h, clues:p.clues, sol:p.rects };
+}
+
 /* ---------- 题型表 ---------- */
 var GAMES = {
   rotate: {
@@ -727,6 +869,11 @@ var GAMES = {
     name:'连一连', sub:'同色两点连起来，格子全用上', tint:'#e6f0ff', ink:'#2f6bb5', make: buildConnect,
     icon:'<svg viewBox="0 0 32 32"><circle cx="6" cy="24" r="4" fill="currentColor"/><circle cx="26" cy="8" r="4" fill="currentColor"/><path d="M9 21c3-3 4-9 7-9s5 5 7 3" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>',
     wrongTip:''
+  },
+  shikaku: {
+    name:'方形拼图', sub:'数字＝方框的格数，把整盘切开', tint:'#e8e0f8', ink:'#6b4fa8', make: buildShikaku,
+    icon:'<svg viewBox="0 0 32 32"><rect x="3" y="3" width="26" height="26" rx="5" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M16 3v26M3 16h26" stroke="currentColor" stroke-width="1.6" opacity=".4"/><rect x="4.5" y="4.5" width="11" height="11" rx="2.5" fill="currentColor"/><text x="10" y="13.4" text-anchor="middle" font-size="9" font-weight="800" fill="#fffdf8">4</text></svg>',
+    wrongTip:''
   }
 };
 var TOTAL = 8;
@@ -766,7 +913,7 @@ function renderHome(){
     +     '<span class="ic" style="background:#ffd9bd;color:#c9552e">'+BOLT+'</span>'
     +     '<span class="txt"><b>冲刺 60 秒</b><span>三种题混着来，答错扣 3 秒'+(best?' · 最好 '+best+' 题':'')+'</span></span>'
     +     '<span class="chev">&#8250;</span></button>'
-    +   cardHtml('connect')+cardHtml('stroke')+cardHtml('spin')+cardHtml('shadow')+cardHtml('flash')+cardHtml('cubes')+cardHtml('numbers')
+    +   cardHtml('connect')+cardHtml('shikaku')+cardHtml('stroke')+cardHtml('spin')+cardHtml('shadow')+cardHtml('flash')+cardHtml('cubes')+cardHtml('numbers')
     + '</div>'
     + '<p class="tip">冲刺有倒计时；下面几个慢慢来，答错可以再想。</p>'
     + '</div>';
@@ -821,6 +968,7 @@ function nextQuestion(){
   if(q.kind==='spin'){ renderSpin(q); return; }
   if(q.kind==='stroke'){ renderStroke(q); return; }
   if(q.kind==='connect'){ renderConnect(q); return; }
+  if(q.kind==='shikaku'){ renderShikaku(q); return; }
 
   var optsHtml='', i;
   var ocls = q.kind==='shape' ? 'opt shape' : 'opt';
@@ -1224,6 +1372,173 @@ function renderConnect(q){
   paint();
 }
 
+/* ---------- 方形拼图：拖出方框 ---------- */
+function renderShikaku(q){
+  hudTitle.textContent = '方形拼图';
+  var w=q.w, h=q.h, N=w*h, i;
+  var clueAt={};
+  for(i=0;i<q.clues.length;i++) clueAt[q.clues[i].cell]=q.clues[i].val;
+  var rects=[], owner=new Array(N), done=false, drawing=false, justCleared=false;
+  var anchor=-1, curR=0, curC=0, moved=false;
+  for(i=0;i<N;i++) owner[i]=-1;
+
+  stage.innerHTML = '<div class="play" data-layout="stroke">'
+    + topbarHtml()
+    + '<div class="stroke-q">'
+    + '<p class="prompt">把格子切成方框，数字＝方框的格数</p>'
+    + '<div class="hint on" id="hint">从任意一格按住拖出方框；点已画好的可以拆掉</div>'
+    + '<div class="grid-wrap" id="wrap" style="aspect-ratio:'+w+'/'+h+'">'
+    + '<svg id="g" viewBox="0 0 '+(w*100)+' '+(h*100)+'" preserveAspectRatio="none">'
+    + '<g id="base"></g><g id="rects"></g><g id="preview"></g><g id="nums"></g></svg>'
+    + '</div></div></div>';
+
+  var svg=$('#g'), baseG=$('#base'), rectG=$('#rects'), prevG=$('#preview'), numG=$('#nums'), hintEl=$('#hint');
+
+  (function(){
+    var s='<rect x="2" y="2" width="'+(w*100-4)+'" height="'+(h*100-4)+'" rx="16" fill="#fffaf1" stroke="#e6d0b2" stroke-width="3"/>', k;
+    for(k=1;k<w;k++) s+='<line x1="'+(k*100)+'" y1="4" x2="'+(k*100)+'" y2="'+(h*100-4)+'" stroke="#ecdcc4" stroke-width="2"/>';
+    for(k=1;k<h;k++) s+='<line x1="4" y1="'+(k*100)+'" x2="'+(w*100-4)+'" y2="'+(k*100)+'" stroke="#ecdcc4" stroke-width="2"/>';
+    baseG.innerHTML=s;
+  })();
+
+  function covered(){ var n=0,k; for(k=0;k<N;k++) if(owner[k]>=0) n++; return n; }
+  function updateHint(){
+    if(!hintEl) return;
+    var left=N-covered();
+    hintEl.textContent = left>0 ? ('还剩 '+left+' 格') : '拼满了';
+    hintEl.classList.add('on');
+  }
+  function paintNums(){
+    var s='', k, R, cx, cy;
+    for(k=0;k<N;k++){
+      if(owner[k]>=0) continue;
+      if(clueAt[k]===undefined) continue;
+      cx=(k%w)*100+50; cy=((k/w)|0)*100+50;
+      s+='<text x="'+cx+'" y="'+(cy+15)+'" text-anchor="middle" font-size="46" font-weight="800" fill="#8a7660">'+clueAt[k]+'</text>';
+    }
+    for(k=0;k<rects.length;k++){
+      R=rects[k];
+      if(R.dead) continue;
+      cx=(R.c+R.rw/2)*100; cy=(R.r+R.rh/2)*100;
+      s+='<text x="'+cx+'" y="'+(cy+15)+'" text-anchor="middle" font-size="46" font-weight="800" fill="'+R.edge+'">'+R.val+'</text>';
+    }
+    numG.innerHTML=s;
+  }
+  function paintRects(){
+    var s='', k, R;
+    for(k=0;k<rects.length;k++){
+      R=rects[k];
+      if(R.dead) continue;
+      s+='<rect x="'+(R.c*100+5)+'" y="'+(R.r*100+5)+'" width="'+(R.rw*100-10)+'" height="'+(R.rh*100-10)+'" rx="14" fill="'+R.fill+'" stroke="'+R.edge+'" stroke-width="3"/>';
+    }
+    rectG.innerHTML=s;
+    paintNums();
+  }
+  function boxOf(a,b){
+    var r1=(a/w)|0, c1=a%w, r2=(b/w)|0, c2=b%w;
+    var r0=Math.min(r1,r2), r9=Math.max(r1,r2), c0=Math.min(c1,c2), c9=Math.max(c1,c2);
+    return {r:r0,c:c0,rh:r9-r0+1,rw:c9-c0+1};
+  }
+  function paintPreview(){
+    if(!drawing){ prevG.innerHTML=''; return; }
+    var B=boxOf(anchor, curR*w+curC), cells=shkRectCells(w,B.r,B.c,B.rh,B.rw);
+    var n=cells.length, k, hits=[], bad=false;
+    for(k=0;k<cells.length;k++){
+      if(owner[cells[k]]>=0) bad=true;
+      if(clueAt[cells[k]]!==undefined) hits.push(cells[k]);
+    }
+    var good = !bad && hits.length===1 && clueAt[hits[0]]===n;
+    var col = good ? '#2f9e6b' : (hits.length===1 ? '#d9663a' : '#b8a894');
+    var fill = good ? 'rgba(47,158,107,.16)' : (hits.length===1 ? 'rgba(217,102,58,.12)' : 'rgba(150,130,110,.08)');
+    var s='<rect x="'+(B.c*100+5)+'" y="'+(B.r*100+5)+'" width="'+(B.rw*100-10)+'" height="'+(B.rh*100-10)+'" rx="14" fill="'+fill+'" stroke="'+col+'" stroke-width="4" stroke-dasharray="14 10"/>';
+    s+='<text x="'+((B.c+B.rw/2)*100)+'" y="'+((B.r+B.rh/2)*100+13)+'" text-anchor="middle" font-size="40" font-weight="800" fill="'+col+'">'+n+'</text>';
+    prevG.innerHTML=s;
+  }
+  function clearRect(idx){
+    var R=rects[idx], k;
+    for(k=0;k<R.cells.length;k++) owner[R.cells[k]]=-1;
+    R.dead=true;
+  }
+  function commit(B){
+    var cells=shkRectCells(w,B.r,B.c,B.rh,B.rw), k, hits=[], bad=false;
+    for(k=0;k<cells.length;k++){
+      if(owner[cells[k]]>=0){ bad=true; break; }
+      if(clueAt[cells[k]]!==undefined) hits.push(cells[k]);
+    }
+    if(bad){ showHint('不能盖住已经画好的方框'); return false; }
+    if(hits.length===0){ showHint('方框里要有一个数字'); return false; }
+    if(hits.length>1){ showHint('一个方框里只能有一个数字'); return false; }
+    var val=clueAt[hits[0]];
+    if(val!==cells.length){ showHint('这个数字是 '+val+'，方框要正好 '+val+' 格'); return false; }
+    var ci=rects.length;
+    var R={r:B.r,c:B.c,rh:B.rh,rw:B.rw,val:val,cells:cells,fill:SHK_FILL[ci%SHK_FILL.length],edge:SHK_EDGE[ci%SHK_EDGE.length]};
+    rects.push(R);
+    for(k=0;k<cells.length;k++) owner[cells[k]]=ci;
+    paintRects(); updateHint();
+    var b=svg.getBoundingClientRect();
+    burst(b.left+b.width*((B.c+B.rw/2)/w), b.top+b.height*((B.r+B.rh/2)/h), 8, R.edge);
+    SFX.ok(0);
+    return true;
+  }
+  function checkWin(){
+    if(covered()<N) return;
+    done=true; S.locked=true;
+    var b=svg.getBoundingClientRect(), cx=b.left+b.width/2, cy=b.top+b.height/2;
+    flash(cx,cy); burst(cx,cy,26,'#f0a92b');
+    floatText('拼满了！', cx, cy-b.height*0.3, '#2f9e6b');
+    SFX.ok(0);
+    S.stars++; totalStars++;
+    store.set('tg.stars',totalStars); starTotalEl.textContent=totalStars;
+    setTimeout(function(){ S.idx++; nextQuestion(); }, 1000);
+  }
+  function cellAt(cx,cy){
+    var b=svg.getBoundingClientRect();
+    var c=Math.floor((cx-b.left)/b.width*w);
+    var r=Math.floor((cy-b.top)/b.height*h);
+    if(c<0||c>=w||r<0||r>=h) return -1;
+    return r*w+c;
+  }
+
+  svg.addEventListener('pointerdown', function(e){
+    if(done) return;
+    e.preventDefault();
+    try{ svg.setPointerCapture(e.pointerId); }catch(err){}
+    var cell=cellAt(e.clientX,e.clientY);
+    if(cell<0){ drawing=false; prevG.innerHTML=''; return; }
+    justCleared=false;
+    if(owner[cell]>=0){
+      clearRect(owner[cell]);
+      paintRects(); updateHint();
+      justCleared=true;
+    }
+    if(hintEl) hintEl.classList.remove('on');
+    drawing=true; moved=false;
+    anchor=cell; curR=(cell/w)|0; curC=cell%w;
+    paintPreview();
+  });
+  svg.addEventListener('pointermove', function(e){
+    if(!drawing||done) return;
+    var cell=cellAt(e.clientX,e.clientY);
+    if(cell<0) return;
+    var r=(cell/w)|0, c=cell%w;
+    if(r===curR && c===curC) return;
+    curR=r; curC=c; moved=true;
+    paintPreview();
+  });
+  function endDrag(){
+    if(!drawing||done) return;
+    drawing=false;
+    prevG.innerHTML='';
+    if(!moved && justCleared) return;
+    if(!moved && clueAt[anchor]===undefined) return;
+    if(commit(boxOf(anchor, curR*w+curC))) checkWin();
+  }
+  svg.addEventListener('pointerup', endDrag);
+  svg.addEventListener('pointercancel', function(){ drawing=false; prevG.innerHTML=''; });
+
+  paintRects();
+}
+
 /* ---------- 冲刺计时 ---------- */
 var tickId=null;
 function startTimer(){
@@ -1329,6 +1644,7 @@ function renderResult(){
   var word = S.game==='spin' ? '八次都转到位了，手记住了。'
            : S.game==='stroke' ? '八张图都一笔走完了，路是先在脑子里铺的。'
            : S.game==='connect' ? '八张网都连满了，一格没剩。'
+           : S.game==='shikaku' ? '八张格子都切开了，每个数都刚好。'
            : s>=8 ? '八题全中，一次都没绕弯。'
            : s>=6 ? '很稳，节奏对了。'
            : s>=3 ? '有几题在脑子里转圈，再来一轮就顺了。'
@@ -1353,7 +1669,7 @@ btnMute.addEventListener('click', function(){
 });
 
 /* ---------- 调试入口（可 ?g=rotate 直接进题型） ---------- */
-window.TG = { build:{ rotate:buildRotate, cubes:buildCubes, numbers:buildNumbers, spin:buildSpin, flash:buildFlash, stroke:buildStroke, shadow:buildShadow, connect:buildConnect }, canonOf:canonOf, iso:isoSVG, shape:shapeSVG };
+window.TG = { build:{ rotate:buildRotate, cubes:buildCubes, numbers:buildNumbers, spin:buildSpin, flash:buildFlash, stroke:buildStroke, shadow:buildShadow, connect:buildConnect, shikaku:buildShikaku }, canonOf:canonOf, iso:isoSVG, shape:shapeSVG, shkCount:shkCount };
 
 var qs = new URLSearchParams(location.search);
 var g0 = qs.get('g');

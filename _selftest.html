@@ -145,6 +145,34 @@
     }
     log.push('connect 解错误: ' + badConnect + ' / why: ' + connWhy);
 
+    // 方形拼图：解必须铺满全盘、每块恰好一个数字、面积对得上，而且整盘只有这一个解
+    var badShk = 0, shkWhy = '', shkClueSum = 0;
+    for(var i9=0;i9<120;i9++){
+      var q9 = TG.build.shikaku(i9%8);
+      var w9=q9.w, h9=q9.h, N9=w9*h9, k9, j9, ok9=true;
+      var cover9={}, clueMap9={};
+      q9.clues.forEach(function(c){ clueMap9[c.cell]=c.val; });
+      for(k9=0;k9<q9.sol.length;k9++){
+        var R9=q9.sol[k9], hits9=0, hv9=null;
+        for(j9=0;j9<R9.cells.length;j9++){
+          var cc9=R9.cells[j9];
+          if(cover9[cc9]){ ok9=false; break; }
+          cover9[cc9]=1;
+          if(clueMap9[cc9]!==undefined){ hits9++; hv9=clueMap9[cc9]; }
+        }
+        if(!ok9) break;
+        if(hits9!==1 || hv9!==R9.cells.length){ ok9=false; break; }
+      }
+      if(ok9){
+        var cnt9=0; for(var kk9 in cover9) cnt9++;
+        if(cnt9!==N9) ok9=false;
+      }
+      if(ok9 && TG.shkCount(w9,h9,q9.clues,2)!==1) ok9=false;
+      shkClueSum += q9.clues.length;
+      if(!ok9){ badShk++; if(!shkWhy) shkWhy='w'+w9+'h'+h9+' clues'+q9.clues.length; }
+    }
+    log.push('shikaku 解错误: ' + badShk + ' / 平均线索 ' + (shkClueSum/120).toFixed(1) + ' / why: ' + shkWhy);
+
     document.body.setAttribute('data-done','1');
     document.body.setAttribute('data-errors', String(errs.length));
     document.body.setAttribute('data-bad-num', String(bad));
