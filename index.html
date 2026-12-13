@@ -150,6 +150,8 @@ body{
 .btn{font:inherit;font-weight:700;font-size:17px;border:0;border-radius:18px;padding:15px 26px;cursor:pointer;background:var(--coral);color:#fff;box-shadow:0 14px 26px -16px rgba(226,112,63,.95)}
 .btn:active{transform:scale(.97)}
 .btn.ghost{background:#fff;color:var(--ink);border:1px solid var(--line);box-shadow:none}
+.toast{position:fixed;left:50%;bottom:22px;transform:translate(-50%,10px);max-width:min(86vw,520px);background:#3c3228;color:#fff8ec;font-size:14px;line-height:1.55;padding:11px 17px;border-radius:15px;opacity:0;pointer-events:none;transition:opacity .22s,transform .22s;z-index:60;text-align:center;box-shadow:0 12px 30px -14px rgba(0,0,0,.6)}
+.toast.on{opacity:1;transform:translate(-50%,0)}
 </style>
 </head>
 <body>
@@ -178,19 +180,33 @@ var store = {
   set: function(k,v){ try{ localStorage.setItem(k,JSON.stringify(v)); }catch(e){} }
 };
 
-/* ---------- 声音（iOS 必须手势后初始化） ---------- */
-var actx=null, muted=store.get('tg.muted',false);
+/* ---------- 声音（iOS：必须在手势里创建 + 解锁） ---------- */
+var actx=null, muted=store.get('tg.muted',false), audioFresh=false;
 btnMute.classList.toggle('off', muted);
-function initAudio(){
-  if(actx) return;
-  var C = window.AudioContext || window.webkitAudioContext;
-  if(!C) return;
-  try{ actx = new C(); }catch(e){ actx=null; }
+function audioKick(){
+  if(!actx){
+    var C = window.AudioContext || window.webkitAudioContext;
+    if(!C) return;
+    try{ actx = new C(); }catch(e){ actx=null; return; }
+    audioFresh = true;
+  }
+  if(actx.state !== 'running'){ try{ actx.resume(); }catch(e){} }
+  if(audioFresh && actx.state === 'running'){
+    audioFresh = false;
+    try{
+      var buf = actx.createBuffer(1,1,22050), src = actx.createBufferSource();
+      src.buffer = buf; src.connect(actx.destination); src.start(0);
+    }catch(e){}
+  }
 }
+var initAudio = audioKick;
+function audioState(){ return !actx ? 'none' : actx.state; }
 function tone(f,dur,type,vol,at){
-  if(!actx || muted) return;
-  if(actx.state === 'suspended'){ try{ actx.resume(); }catch(e){} }
-  var t0 = actx.currentTime + (at||0);
+  if(muted) return;
+  if(!actx){ audioKick(); if(!actx) return; }
+  var off = at||0;
+  if(actx.state !== 'running'){ try{ actx.resume(); }catch(e){} off += .06; }
+  var t0 = actx.currentTime + off;
   var o = actx.createOscillator(), g = actx.createGain();
   o.type = type||'sine';
   o.frequency.setValueAtTime(f,t0);
@@ -201,11 +217,20 @@ function tone(f,dur,type,vol,at){
   o.start(t0); o.stop(t0+dur+0.04);
 }
 var SFX = {
-  tap: function(){ tone(560,.06,'triangle',.06); },
-  ok:  function(c){ var k=1+((c||0)*0.06); if(k>1.8) k=1.8; tone(660*k,.10,'sine',.12,0); tone(880*k,.10,'sine',.12,.09); tone(1175*k,.17,'sine',.09,.18); },
-  no:  function(){ tone(300,.11,'sine',.09,0); tone(232,.14,'sine',.07,.10); },
-  win: function(){ var f=[523,659,784,1047],i; for(i=0;i<f.length;i++) tone(f[i],.18,'sine',.10,i*0.11); }
+  tap: function(){ tone(620,.07,'triangle',.12); },
+  ok:  function(c){ var k=1+((c||0)*0.06); if(k>1.8) k=1.8; tone(660*k,.10,'sine',.18,0); tone(880*k,.10,'sine',.18,.09); tone(1175*k,.17,'sine',.13,.18); },
+  no:  function(){ tone(300,.11,'sine',.14,0); tone(232,.14,'sine',.11,.10); },
+  win: function(){ var f=[523,659,784,1047],i; for(i=0;i<f.length;i++) tone(f[i],.18,'sine',.16,i*0.11); }
 };
+var toastTimer=null;
+function toast(t){
+  var el=document.getElementById('toast');
+  if(!el){ el=document.createElement('div'); el.id='toast'; el.className='toast'; document.body.appendChild(el); }
+  el.textContent=t;
+  el.className='toast on';
+  if(toastTimer) clearTimeout(toastTimer);
+  toastTimer=setTimeout(function(){ el.className='toast'; }, 4500);
+}
 /* ---------- 特效 ---------- */
 var fxLayer=null;
 function fx(){ if(!fxLayer){ fxLayer=document.createElement('div'); fxLayer.className='fx'; document.body.appendChild(fxLayer); } return fxLayer; }
@@ -242,8 +267,12 @@ function floatText(txt, cx, cy, color){
   setTimeout(function(){ if(el.parentNode) el.parentNode.removeChild(el); }, 950);
 }
 
-document.addEventListener('pointerdown', initAudio, {once:true, passive:true});
-document.addEventListener('click', initAudio, true);
+['pointerdown','touchstart','click','keydown'].forEach(function(t){
+  document.addEventListener(t, audioKick, {capture:true, passive:true});
+});
+document.addEventListener('visibilitychange', function(){ if(document.visibilityState === 'visible') audioKick(); });
+window.addEventListener('pageshow', audioKick);
+window.addEventListener('focus', audioKick);
 
 /* ---------- 工具 ---------- */
 function shuffle(a){ for(var i=a.length-1;i>0;i--){ var j=(Math.random()*(i+1))|0; var t=a[i]; a[i]=a[j]; a[j]=t; } return a; }
@@ -1928,10 +1957,28 @@ document.addEventListener('pointerdown', function(){ LIM.lastAct = Date.now(); }
 })();
 
 $('#btnBack').addEventListener('click', function(){ SFX.tap(); renderHome(); });
+var mutePress=null, muteLong=false;
+btnMute.addEventListener('pointerdown', function(){
+  if(mutePress) clearTimeout(mutePress);
+  mutePress = setTimeout(function(){
+    mutePress=null; muteLong=true;
+    setTimeout(function(){ muteLong=false; }, 600);
+    audioKick();
+    var s=audioState();
+    if(s==='none') toast('这台设备/浏览器没有网页声音');
+    else if(s!=='running') toast('声音被系统挂起了：点一下屏幕再试，或者关掉页面重新打开');
+    else toast('声音通道正常。要是还听不见：把 iPad 侧边的静音开关拨到响铃，再看一眼音量。');
+  }, 1200);
+});
+['pointerup','pointercancel','pointerleave'].forEach(function(t){
+  btnMute.addEventListener(t, function(){ if(mutePress){ clearTimeout(mutePress); mutePress=null; } });
+});
 btnMute.addEventListener('click', function(){
+  if(muteLong){ muteLong=false; return; }
+  audioKick();
   muted = !muted; store.set('tg.muted',muted);
   btnMute.classList.toggle('off', muted);
-  if(!muted) SFX.tap();
+  if(!muted){ SFX.tap(); setTimeout(function(){ SFX.ok(0); }, 150); }
 });
 
 /* ---------- 调试入口（可 ?g=rotate 直接进题型） ---------- */
