@@ -90,8 +90,36 @@ body{
 .seq .n{font-size:clamp(20px,4.2vw,34px);font-weight:800;padding:6px 13px;border-radius:14px;background:#fff6e6;border:1px solid var(--line);font-variant-numeric:tabular-nums}
 .seq .n.q{background:#fde3d8;color:var(--coral);border-color:#f5c2ad}
 .seq .d{color:#cdbca6;font-size:17px;line-height:1;margin-top:2px}
+.board{animation:qin .34s cubic-bezier(.2,.8,.3,1) backwards}
+@keyframes qin{0%{opacity:0;transform:scale(.92)}100%{opacity:1;transform:none}}
+.opts .opt{animation:optin .3s ease-out backwards}
+.opts .opt:nth-child(2){animation-delay:.04s}
+.opts .opt:nth-child(3){animation-delay:.08s}
+.opts .opt:nth-child(4){animation-delay:.12s}
+@keyframes optin{0%{opacity:0;transform:translateY(10px)}100%{opacity:1;transform:none}}
+.fx{position:fixed;inset:0;pointer-events:none;z-index:40;overflow:hidden}
+.fx .flash{position:absolute;inset:0;background:radial-gradient(circle at var(--fx) var(--fy),rgba(255,214,140,.8),rgba(255,214,140,0) 42%);animation:flashOut .5s ease-out forwards}
+@keyframes flashOut{0%{opacity:.95}100%{opacity:0}}
+.fx i{position:absolute;border-radius:50%;transform:translate(-50%,-50%);animation:fly .8s cubic-bezier(.18,.72,.3,1) forwards}
+@keyframes fly{0%{opacity:1;transform:translate(-50%,-50%) scale(1)}100%{opacity:0;transform:translate(calc(-50% + var(--dx)),calc(-50% + var(--dy))) scale(.25)}}
+.fx .pop-txt{position:absolute;transform:translate(-50%,-50%);font-weight:800;font-size:26px;color:var(--coral);white-space:nowrap;text-shadow:0 2px 0 #fff,0 0 16px rgba(255,255,255,.95);animation:popUp .85s ease-out forwards}
+@keyframes popUp{0%{opacity:0;transform:translate(-50%,-30%) scale(.5)}28%{opacity:1;transform:translate(-50%,-72%) scale(1.18)}100%{opacity:0;transform:translate(-50%,-165%) scale(1)}}
+.dots{display:flex;gap:7px;justify-content:center;align-items:center;height:10px}
+.dots i{width:9px;height:9px;border-radius:50%;background:#e7d9c5;transition:transform .25s,background .25s}
+.dots i.on{background:var(--gold);transform:scale(1.4)}
+.timer{display:flex;align-items:center;gap:10px}
+.tbar{flex:1;height:9px;border-radius:99px;background:#ece0cc;overflow:hidden}
+.tbar i{display:block;height:100%;width:100%;border-radius:99px;background:linear-gradient(90deg,#f0a92b,#e2703f)}
+.timer b{font-size:17px;font-weight:800;font-variant-numeric:tabular-nums;color:var(--sub);min-width:38px;text-align:right}
+.timer.hot b{color:#d9482f}
+.timer.hot .tbar i{background:#d9482f}
+.carditem.hot{background:linear-gradient(135deg,#fff4e2,#ffe5cf);border-color:#f5c9ae}
+.carditem.hot b{color:#c9552e}
 .result{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center}
 .result .big{font-size:clamp(56px,14vw,104px);line-height:1;color:var(--gold);filter:drop-shadow(0 10px 14px rgba(220,160,40,.3))}
+.result .lbl{font-size:14px;letter-spacing:.14em;color:var(--sub);margin-bottom:-4px}
+.result .bignum{font-size:clamp(76px,19vw,140px);font-weight:800;line-height:1;color:var(--coral);font-variant-numeric:tabular-nums;text-shadow:0 5px 0 #f6d7c6,0 16px 26px rgba(226,112,63,.28)}
+.result .badge{display:inline-block;margin-top:-6px;padding:5px 14px;border-radius:99px;background:#ffe9d2;color:#c9552e;font-size:14px;font-weight:800}
 .result .score{font-size:clamp(30px,7vw,48px);font-weight:800;font-variant-numeric:tabular-nums}
 .result .word{color:var(--sub);font-size:15px;line-height:1.7;margin:0 0 12px;max-width:80%}
 .result .row{display:flex;gap:12px;flex-wrap:wrap;justify-content:center}
@@ -150,10 +178,46 @@ function tone(f,dur,type,vol,at){
 }
 var SFX = {
   tap: function(){ tone(560,.06,'triangle',.06); },
-  ok:  function(){ tone(660,.10,'sine',.12,0); tone(880,.10,'sine',.12,.09); tone(1175,.17,'sine',.09,.18); },
+  ok:  function(c){ var k=1+((c||0)*0.06); if(k>1.8) k=1.8; tone(660*k,.10,'sine',.12,0); tone(880*k,.10,'sine',.12,.09); tone(1175*k,.17,'sine',.09,.18); },
   no:  function(){ tone(300,.11,'sine',.09,0); tone(232,.14,'sine',.07,.10); },
   win: function(){ var f=[523,659,784,1047],i; for(i=0;i<f.length;i++) tone(f[i],.18,'sine',.10,i*0.11); }
 };
+/* ---------- 特效 ---------- */
+var fxLayer=null;
+function fx(){ if(!fxLayer){ fxLayer=document.createElement('div'); fxLayer.className='fx'; document.body.appendChild(fxLayer); } return fxLayer; }
+function burst(cx, cy, n, color){
+  var layer=fx(), i;
+  for(i=0;i<n;i++){
+    var s=document.createElement('i');
+    var a=Math.random()*Math.PI*2, r=45+Math.random()*95;
+    s.style.left=cx+'px'; s.style.top=cy+'px';
+    s.style.setProperty('--dx',(Math.cos(a)*r).toFixed(1)+'px');
+    s.style.setProperty('--dy',(Math.sin(a)*r).toFixed(1)+'px');
+    var size=(5+Math.random()*7)|0;
+    s.style.width=size+'px'; s.style.height=size+'px';
+    s.style.background=color;
+    s.style.animationDelay=((Math.random()*60)|0)+'ms';
+    layer.appendChild(s);
+    (function(e){ setTimeout(function(){ if(e.parentNode) e.parentNode.removeChild(e); }, 1000); })(s);
+  }
+}
+function flash(cx, cy){
+  var el=document.createElement('div');
+  el.className='flash';
+  el.style.setProperty('--fx', cx+'px');
+  el.style.setProperty('--fy', cy+'px');
+  fx().appendChild(el);
+  setTimeout(function(){ if(el.parentNode) el.parentNode.removeChild(el); }, 550);
+}
+function floatText(txt, cx, cy, color){
+  var el=document.createElement('div');
+  el.className='pop-txt'; el.textContent=txt;
+  el.style.left=cx+'px'; el.style.top=cy+'px';
+  if(color) el.style.color=color;
+  fx().appendChild(el);
+  setTimeout(function(){ if(el.parentNode) el.parentNode.removeChild(el); }, 950);
+}
+
 document.addEventListener('pointerdown', initAudio, {once:true, passive:true});
 document.addEventListener('click', initAudio, true);
 
@@ -419,7 +483,7 @@ var GAMES = {
 var TOTAL = 8;
 
 /* ---------- 状态 ---------- */
-var S = { game:null, idx:0, stars:0, hadWrong:false, locked:false };
+var S = { game:null, gk:null, idx:0, stars:0, hadWrong:false, locked:false, mode:'classic', score:0, combo:0, bestCombo:0, sprintEnd:0 };
 var totalStars = store.get('tg.stars',0) || 0;
 starTotalEl.textContent = totalStars;
 
@@ -442,29 +506,68 @@ function cardHtml(key){
     + '<span class="txt"><b>'+g.name+'</b><span>'+g.sub+'</span></span>'
     + '<span class="chev">&#8250;</span></button>';
 }
+var BOLT = '<svg viewBox="0 0 32 32" fill="currentColor"><path d="M18.5 2 6 18.2h7.2L11 30l12-16.4h-7.1z"/></svg>';
 function renderHome(){
   hudTitle.textContent='思维小馆';
+  var best = store.get('tg.best',0)||0;
   stage.innerHTML = '<div class="home">'
-    + '<div><h1>思维小馆</h1><p class="sub">给大圣的思维小练习，一组 8 题。<br>没有倒计时，答错可以再想。</p></div>'
-    + '<div class="cards">'+cardHtml('rotate')+cardHtml('cubes')+cardHtml('numbers')+'</div>'
-    + '<p class="tip">只有第一次就答对，才拿一颗星。星星一直攒着，不会清零。</p>'
+    + '<div><h1>思维小馆</h1><p class="sub">给大圣的思维小练习<br>想冲就冲，想慢慢想也行。</p></div>'
+    + '<div class="cards">'
+    +   '<button class="carditem hot" type="button" data-sprint="1">'
+    +     '<span class="ic" style="background:#ffd9bd;color:#c9552e">'+BOLT+'</span>'
+    +     '<span class="txt"><b>冲刺 60 秒</b><span>三种题混着来，答错扣 3 秒'+(best?' · 最好 '+best+' 题':'')+'</span></span>'
+    +     '<span class="chev">&#8250;</span></button>'
+    +   cardHtml('rotate')+cardHtml('cubes')+cardHtml('numbers')
+    + '</div>'
+    + '<p class="tip">下面三种是慢慢练的：没有倒计时，答错可以再想，只有第一次答对才拿星。</p>'
     + '</div>';
   var btns = stage.querySelectorAll('[data-g]'), i;
   for(i=0;i<btns.length;i++){
     btns[i].addEventListener('click', function(){ SFX.tap(); startGame(this.getAttribute('data-g')); });
   }
+  var sp = stage.querySelector('[data-sprint]');
+  if(sp) sp.addEventListener('click', function(){ SFX.tap(); startSprint(); });
 }
 
 /* ---------- 出题 ---------- */
+var GAME_KEYS = ['rotate','cubes','numbers'];
+var SPRINT_SECONDS = 60;
+
 function startGame(key){
-  S.game = key; S.idx = 0; S.stars = 0; S.locked = false; S.hadWrong = false;
+  stopTimer();
+  S.mode='classic'; S.game=key; S.idx=0; S.stars=0; S.locked=false; S.hadWrong=false; S.combo=0;
   nextQuestion();
 }
+function startSprint(){
+  S.mode='sprint'; S.game=null; S.idx=0; S.stars=0; S.locked=false; S.hadWrong=false;
+  S.score=0; S.combo=0; S.bestCombo=0;
+  S.sprintEnd = Date.now() + SPRINT_SECONDS*1000;
+  startTimer();
+  nextQuestion();
+}
+function topbarHtml(){
+  if(S.mode==='sprint'){
+    var left = Math.max(0,(S.sprintEnd-Date.now())/1000);
+    return '<div class="timer'+(left<=10?' hot':'')+'" id="timer"><div class="tbar"><i id="tfill" style="width:'+(left/SPRINT_SECONDS*100)+'%"></i></div><b id="tsec">'+Math.ceil(left)+'</b></div>';
+  }
+  var d='',i;
+  for(i=0;i<TOTAL;i++) d+='<i class="dot'+(i<S.idx?' on':'')+'"></i>';
+  return '<div class="dots">'+d+'</div>';
+}
 function nextQuestion(){
-  if(S.idx >= TOTAL){ renderResult(); return; }
-  var g = GAMES[S.game];
-  hudTitle.textContent = g.name;
-  var q = g.make(S.idx);
+  if(S.mode==='over') return;
+  var lv;
+  if(S.mode==='classic'){
+    if(S.idx>=TOTAL){ renderResult(); return; }
+    S.gk = S.game; lv = S.idx;
+  } else {
+    if(Date.now()>=S.sprintEnd){ endSprint(); return; }
+    S.gk = GAME_KEYS[(Math.random()*GAME_KEYS.length)|0];
+    lv = Math.min(7, Math.floor(S.score/3));
+  }
+  var g = GAMES[S.gk];
+  hudTitle.textContent = S.mode==='sprint' ? ('冲刺 · '+S.score+' 分') : g.name;
+  var q = g.make(lv);
   S.hadWrong = false; S.locked = false;
 
   var optsHtml='', i;
@@ -473,42 +576,112 @@ function nextQuestion(){
     optsHtml += '<button class="'+ocls+'" type="button" data-ok="'+(q.options[i].ok?1:0)+'">'+q.options[i].html+'</button>';
   }
   stage.innerHTML = '<div class="play" data-layout="'+(q.kind==='num'?'num':'shape')+'">'
-    + '<div class="bar"><i id="bar"></i></div>'
+    + topbarHtml()
     + '<div class="qbody">'
     + '<p class="prompt">'+q.prompt+'</p>'
     + '<div class="hint" id="hint"></div>'
     + '<div class="board">'+q.board+'</div>'
     + '<div class="opts" id="opts">'+optsHtml+'</div>'
     + '</div></div>';
-  var bar = $('#bar');
-  if(bar) bar.style.width = Math.round(S.idx/TOTAL*100)+'%';
   $('#opts').addEventListener('click', onPick);
 }
+
+/* ---------- 冲刺计时 ---------- */
+var tickId=null;
+function startTimer(){
+  stopTimer();
+  tickId = setInterval(function(){
+    if(S.mode!=='sprint'){ stopTimer(); return; }
+    var left = Math.max(0,(S.sprintEnd-Date.now())/1000);
+    var fill=document.getElementById('tfill'), sec=document.getElementById('tsec'), wrap=document.getElementById('timer');
+    if(fill) fill.style.width = (left/SPRINT_SECONDS*100)+'%';
+    if(sec) sec.textContent = Math.ceil(left);
+    if(wrap) wrap.classList.toggle('hot', left<=10);
+    if(left<=0){ stopTimer(); endSprint(); }
+  }, 100);
+}
+function stopTimer(){ if(tickId){ clearInterval(tickId); tickId=null; } }
 
 /* ---------- 选择 ---------- */
 function onPick(e){
   var el = e.target && e.target.closest ? e.target.closest('.opt') : null;
   if(!el || S.locked) return;
   if(el.classList.contains('no') || el.classList.contains('ok')) return;
-  var ok = el.getAttribute('data-ok')==='1';
-
-  if(ok){
-    S.locked = true;
-    el.classList.add('ok');
-    SFX.ok();
-    if(!S.hadWrong){ S.stars++; totalStars++; store.set('tg.stars',totalStars); starTotalEl.textContent = totalStars; }
-    var bar = $('#bar');
-    if(bar) bar.style.width = Math.round((S.idx+1)/TOTAL*100)+'%';
-    setTimeout(function(){ S.idx++; nextQuestion(); }, 720);
-  } else {
-    S.hadWrong = true;
-    el.classList.add('no');
-    el.classList.add('shake');
-    el.disabled = true;
-    setTimeout(function(){ el.classList.remove('shake'); }, 400);
-    SFX.no();
-    showHint(GAMES[S.game].wrongTip);
+  if(el.getAttribute('data-ok')==='1') onRight(el); else onWrong(el);
+}
+function onRight(el){
+  S.locked = true;
+  el.classList.add('ok');
+  var r = el.getBoundingClientRect();
+  flash(r.left+r.width/2, r.top+r.height/2);
+  burst(r.left+r.width/2, r.top+r.height/2, 16, '#f0a92b');
+  if(S.mode==='sprint'){
+    S.score++; S.combo++;
+    if(S.combo>S.bestCombo) S.bestCombo=S.combo;
+    hudTitle.textContent = '冲刺 · '+S.score+' 分';
+    SFX.ok(S.combo);
+    if(S.combo>=3){
+      floatText('连击 ×'+S.combo, window.innerWidth/2, window.innerHeight*0.2, '#e2703f');
+      burst(window.innerWidth/2, window.innerHeight*0.2, 10, '#ff8a4c');
+    }
+    setTimeout(function(){ nextQuestion(); }, 300);
+    return;
   }
+  SFX.ok(0);
+  if(!S.hadWrong){
+    S.stars++; totalStars++;
+    store.set('tg.stars',totalStars);
+    starTotalEl.textContent = totalStars;
+  }
+  var dots = stage.querySelectorAll('.dots i');
+  if(dots[S.idx]) dots[S.idx].classList.add('on');
+  setTimeout(function(){ S.idx++; nextQuestion(); }, 700);
+}
+function onWrong(el){
+  S.hadWrong = true;
+  S.combo = 0;
+  el.classList.add('no');
+  el.classList.add('shake');
+  el.disabled = true;
+  setTimeout(function(){ el.classList.remove('shake'); }, 400);
+  SFX.no();
+  if(S.mode==='sprint'){
+    S.sprintEnd -= 3000;
+    var right = stage.querySelector('.opt[data-ok="1"]');
+    if(right) right.classList.add('ok');
+    S.locked = true;
+    if(Date.now()>=S.sprintEnd){ stopTimer(); setTimeout(endSprint, 320); return; }
+    setTimeout(function(){ nextQuestion(); }, 620);
+    return;
+  }
+  showHint(GAMES[S.gk].wrongTip);
+}
+
+/* ---------- 冲刺结算 ---------- */
+function endSprint(){
+  if(S.mode==='over') return;
+  stopTimer();
+  S.mode = 'over'; S.locked = true;
+  var best = store.get('tg.best',0)||0;
+  var isBest = S.score > best;
+  if(isBest){ best = S.score; store.set('tg.best',best); }
+  hudTitle.textContent = '冲刺结束';
+  stage.innerHTML = '<div class="result">'
+    + '<div class="lbl">本轮得分</div>'
+    + '<div class="bignum">'+S.score+'</div>'
+    + (isBest ? '<div class="badge">新纪录</div>' : '')
+    + '<p class="word">最高连击 '+S.bestCombo+' · 历史最好 '+best+' 题</p>'
+    + '<div class="row"><button class="btn" type="button" id="again">再冲一次</button><button class="btn ghost" type="button" id="home">换个题型</button></div>'
+    + '</div>';
+  SFX.win();
+  var k;
+  for(k=0;k<5;k++){
+    (function(n){
+      setTimeout(function(){ burst(window.innerWidth*(0.25+Math.random()*0.5), window.innerHeight*(0.28+Math.random()*0.12), 12, '#f0a92b'); }, n*150);
+    })(k);
+  }
+  $('#again').addEventListener('click', function(){ startSprint(); });
+  $('#home').addEventListener('click', function(){ SFX.tap(); renderHome(); });
 }
 
 /* ---------- 结算 ---------- */
@@ -543,7 +716,7 @@ window.TG = { build:{ rotate:buildRotate, cubes:buildCubes, numbers:buildNumbers
 
 var qs = new URLSearchParams(location.search);
 var g0 = qs.get('g');
-if(g0 && GAMES[g0]){ startGame(g0); } else { renderHome(); }
+if(g0==='sprint'){ startSprint(); } else if(g0 && GAMES[g0]){ startGame(g0); } else { renderHome(); }
 })();
 </script>
 </body>
