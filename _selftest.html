@@ -99,6 +99,25 @@
     if(sample) log.push('sample: ' + JSON.stringify(sample));
     log.push('rotate 题干预设格数分布: ' + JSON.stringify(shapesSeen));
 
+    // 影子 / 一笔画
+    var badShadow = 0, badStroke = 0, shadowWhy = '';
+    for(var i6=0;i6<300;i6++){
+      var q6 = TG.build.shadow(i6%8);
+      if(!q6.options || q6.options.length !== 4){ badShadow++; if(!shadowWhy) shadowWhy='optCount=' + (q6.options||[]).length; }
+      else {
+        var h6 = q6.options.map(function(o){return o.html;});
+        if(q6.options.filter(function(o){return o.ok;}).length !== 1){ badShadow++; if(!shadowWhy) shadowWhy='okCount'; }
+        if(new Set(h6).size !== 4){ badShadow++; if(!shadowWhy) shadowWhy='dupHtml n=' + new Set(h6).size; }
+        if(/NaN|undefined/.test(q6.board + h6.join(''))){ badShadow++; if(!shadowWhy) shadowWhy='badValue'; }
+      }
+    }
+    for(var i7=0;i7<80;i7++){
+      var q7 = TG.build.stroke(i7%8);
+      if(!q7 || q7.w<3 || q7.h<3) badStroke++;
+      else if(q7.start < 0 || q7.start >= q7.w*q7.h) badStroke++;
+    }
+    log.push('shadow 结构错误: ' + badShadow + ' / stroke 结构错误: ' + badStroke + ' / why: ' + shadowWhy);
+
     document.body.setAttribute('data-done','1');
     document.body.setAttribute('data-errors', String(errs.length));
     document.body.setAttribute('data-bad-num', String(bad));

@@ -90,6 +90,9 @@ body{
 .seq .n{font-size:clamp(20px,4.2vw,34px);font-weight:800;padding:6px 13px;border-radius:14px;background:#fff6e6;border:1px solid var(--line);font-variant-numeric:tabular-nums}
 .seq .n.q{background:#fde3d8;color:var(--coral);border-color:#f5c2ad}
 .seq .d{color:#cdbca6;font-size:17px;line-height:1;margin-top:2px}
+.stroke-q{display:grid;grid-template-rows:auto auto minmax(0,1fr);gap:6px;min-height:0}
+.grid-wrap{height:min(100%,62vh);width:auto;max-width:100%;margin:0 auto;align-self:center;touch-action:none;-webkit-user-select:none}
+.grid-wrap svg{display:block;width:100%;height:100%}
 .spin-q{display:grid;grid-template-rows:auto auto minmax(0,1fr);gap:6px;min-height:0}
 .fitbox{position:relative;height:min(100%,64vh);aspect-ratio:1/1;width:auto;max-width:100%;margin:0 auto;align-self:center;touch-action:none;-webkit-user-select:none}
 .fitbox .ghost,.fitbox .piece{position:absolute;inset:0;transform-origin:50% 50%;will-change:transform}
@@ -558,6 +561,106 @@ function buildFlash(level){
   return { kind:'shape', prompt:'刚才那个是哪一个？', board: shapeSVG(shape), options: opts, flashMs: level<3?1200:900 };
 }
 
+/* ---------- 一笔画 / 影子 ---------- */
+function hamilton(w,h){
+  var N=w*h, vis=new Array(N), path=[], guard=0;
+  function nb(i){
+    var r=(i/w)|0, c=i%w, out=[];
+    if(r>0) out.push(i-w);
+    if(r<h-1) out.push(i+w);
+    if(c>0) out.push(i-1);
+    if(c<w-1) out.push(i+1);
+    return out;
+  }
+  function dfs(i){
+    if(guard++ > 150000) return false;
+    vis[i]=1; path.push(i);
+    if(path.length===N) return true;
+    var cand = shuffle(nb(i).filter(function(j){ return !vis[j]; }));
+    for(var k=0;k<cand.length;k++){ if(dfs(cand[k])) return true; }
+    vis[i]=0; path.pop();
+    return false;
+  }
+  var start=(Math.random()*N)|0;
+  return dfs(start) ? path : null;
+}
+function snakePath(w,h){
+  var out=[], r, c;
+  for(r=0;r<h;r++){
+    for(c=0;c<w;c++) out.push(r*w + (r%2 ? (w-1-c) : c));
+  }
+  return out;
+}
+function buildStroke(level){
+  var dims = level<2 ? [3,3] : (level<4 ? [4,3] : (level<6 ? [4,4] : [5,4]));
+  var w=dims[0], h=dims[1], path=null, t=0;
+  while(!path && t++<40) path = hamilton(w,h);
+  if(!path) path = snakePath(w,h);
+  return { kind:'stroke', w:w, h:h, start:path[0] };
+}
+function buildShadow(level){
+  var N=3, hs=[], fp=[], tries=0, i, r, c, mx;
+  do{
+    hs=[];
+    for(i=0;i<N*N;i++){
+      var x=Math.random();
+      hs.push(x<0.30 ? 0 : (x<0.72 ? 1 : 2));
+    }
+    fp=[];
+    for(r=0;r<N;r++) for(c=0;c<N;c++) if(hs[r*N+c]>0) fp.push([r,c]);
+    mx=0; for(i=0;i<hs.length;i++) if(hs[i]>mx) mx=hs[i];
+    tries++;
+  } while(tries<500 && (fp.length<5 || fp.length>8 || mx<2 || !connected(fp)));
+
+  var canonFp = canonOf(fp);
+  var cands=[], seen={}, key, cells2;
+  seen[canonFp]=1;
+  // 少一格
+  for(i=0;i<fp.length;i++){
+    cells2 = fp.filter(function(_,k){ return k!==i; });
+    if(cells2.length<4 || !connected(cells2)) continue;
+    key = canonOf(cells2);
+    if(seen[key]) continue;
+    seen[key]=1; cands.push({cells:cells2, canon:key});
+  }
+  // 多一格
+  var occ={};
+  for(i=0;i<fp.length;i++) occ[fp[i][0]+','+fp[i][1]]=1;
+  for(i=0;i<fp.length;i++){
+    for(var j=0;j<4;j++){
+      var nr=fp[i][0]+DIRS[j][0], nc=fp[i][1]+DIRS[j][1];
+      if(nr<0||nr>=N||nc<0||nc>=N) continue;
+      if(occ[nr+','+nc]) continue;
+      cells2 = fp.concat([[nr,nc]]);
+      key = canonOf(cells2);
+      if(seen[key]) continue;
+      seen[key]=1; cands.push({cells:cells2, canon:key});
+    }
+  }
+  shuffle(cands);
+  var picks=[{cells:fp, ok:true}];
+  for(i=0;i<cands.length && picks.length<4;i++) picks.push({cells:cands[i].cells, ok:false});
+  var guard=0, bb3;
+  while(picks.length<4 && guard++<300){
+    cells2 = randPoly(5);
+    key = canonOf(cells2);
+    if(seen[key]) continue;
+    bb3 = bboxOf(cells2);
+    if(bb3.w>3 || bb3.h>3) continue;
+    seen[key]=1; picks.push({cells:cells2, ok:false});
+  }
+  shuffle(picks);
+  var box={w:1,h:1}, bb;
+  for(i=0;i<picks.length;i++){
+    bb=bboxOf(picks[i].cells);
+    if(bb.w>box.w) box.w=bb.w;
+    if(bb.h>box.h) box.h=bb.h;
+  }
+  var opts=[];
+  for(i=0;i<picks.length;i++) opts.push({ html: shapeSVG(picks[i].cells, box), ok: picks[i].ok });
+  return { kind:'shape', prompt:'从正上方打光，地上的影子是哪一个？', board: isoSVG(hs,N), options: opts };
+}
+
 /* ---------- 题型表 ---------- */
 var GAMES = {
   rotate: {
@@ -584,6 +687,16 @@ var GAMES = {
     name:'闪记', sub:'只看一眼就没了，凭印象选', tint:'#efe3f7', ink:'#7a4fa3', make: buildFlash,
     icon:'<svg viewBox="0 0 32 32"><rect x="3" y="9" width="17" height="17" rx="3.5" fill="currentColor" opacity=".9"/><path d="M24 4l1.7 4.6L30 10.3l-4.3 1.7L24 16.6l-1.7-4.6L18 10.3l4.3-1.7z" fill="currentColor"/></svg>',
     wrongTip:'先想轮廓：几格、哪边凸出来，再看选项。'
+  },
+  stroke: {
+    name:'一笔画', sub:'一笔走遍所有格子，不能回头', tint:'#ffe7d2', ink:'#c9552e', make: buildStroke,
+    icon:'<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 24l7-11 6 8 9-13"/><circle cx="5" cy="24" r="2.6" fill="currentColor" stroke="none"/><circle cx="27" cy="8" r="2.6" fill="currentColor" stroke="none"/></svg>',
+    wrongTip:''
+  },
+  shadow: {
+    name:'影子', sub:'上面打光，地上留下什么形状', tint:'#e3eefc', ink:'#2f6bb5', make: buildShadow,
+    icon:'<svg viewBox="0 0 32 32"><path d="M16 4l11 6-11 6-11-6z" fill="currentColor" opacity=".9"/><path d="M5 10l11 6v7l-11-6z" fill="currentColor" opacity=".5"/><path d="M27 10l-11 6v7l11-6z" fill="currentColor" opacity=".7"/><rect x="8" y="26" width="16" height="3" rx="1.5" fill="currentColor" opacity=".35"/></svg>',
+    wrongTip:'影子就是从上往下看的样子，跟高矮没关系，只看哪些格子上有方块。'
   }
 };
 var TOTAL = 8;
@@ -623,7 +736,7 @@ function renderHome(){
     +     '<span class="ic" style="background:#ffd9bd;color:#c9552e">'+BOLT+'</span>'
     +     '<span class="txt"><b>冲刺 60 秒</b><span>三种题混着来，答错扣 3 秒'+(best?' · 最好 '+best+' 题':'')+'</span></span>'
     +     '<span class="chev">&#8250;</span></button>'
-    +   cardHtml('spin')+cardHtml('flash')+cardHtml('cubes')+cardHtml('numbers')
+    +   cardHtml('stroke')+cardHtml('spin')+cardHtml('shadow')+cardHtml('flash')+cardHtml('cubes')+cardHtml('numbers')
     + '</div>'
     + '<p class="tip">冲刺有倒计时；下面几个慢慢来，答错可以再想。</p>'
     + '</div>';
@@ -676,6 +789,7 @@ function nextQuestion(){
   var q = g.make(lv);
   S.hadWrong = false; S.locked = false;
   if(q.kind==='spin'){ renderSpin(q); return; }
+  if(q.kind==='stroke'){ renderStroke(q); return; }
 
   var optsHtml='', i;
   var ocls = q.kind==='shape' ? 'opt shape' : 'opt';
@@ -791,6 +905,124 @@ function renderSpin(q){
   fit.addEventListener('pointerleave', function(e){ if(dragging && e.pointerType === 'mouse') endDrag(); });
 }
 
+/* ---------- 一笔画：拖一条不重复的路 ---------- */
+function renderStroke(q){
+  hudTitle.textContent = '一笔画';
+  var w=q.w, h=q.h, total=w*h;
+  var trail=[], done=false, drawing=false, lastX=0, lastY=0;
+
+  stage.innerHTML = '<div class="play" data-layout="stroke">'
+    + topbarHtml()
+    + '<div class="stroke-q">'
+    + '<p class="prompt">从圆点出发，一笔走遍所有格子</p>'
+    + '<div class="hint on" id="hint">按住格子拖；走过的不能再走，点起点可以重来</div>'
+    + '<div class="grid-wrap" id="wrap" style="aspect-ratio:'+w+'/'+h+'">'
+    + '<svg id="g" viewBox="0 0 '+(w*100)+' '+(h*100)+'" preserveAspectRatio="none"><g id="base"></g><g id="trailLayer"></g></svg>'
+    + '</div></div></div>';
+
+  var svg=$('#g'), baseG=$('#base'), trailG=$('#trailLayer'), hintEl=$('#hint');
+
+  (function(){
+    var s='', i, r, c;
+    for(i=0;i<total;i++){
+      r=(i/w)|0; c=i%w;
+      s += '<rect x="'+(c*100+6)+'" y="'+(r*100+6)+'" width="88" height="88" rx="20" fill="'+(i===q.start?'#ffe0c2':'#fffaf1')+'" stroke="#e6d0b2" stroke-width="2"/>';
+    }
+    baseG.innerHTML = s;
+  })();
+
+  function paintTrail(){
+    var s='', i, r, c, pts=[];
+    for(i=0;i<trail.length;i++){
+      r=(trail[i]/w)|0; c=trail[i]%w;
+      s += '<rect x="'+(c*100+6)+'" y="'+(r*100+6)+'" width="88" height="88" rx="20" fill="#f8cbb4" stroke="#e2703f" stroke-width="2" stroke-opacity=".35"/>';
+    }
+    for(i=0;i<trail.length;i++){
+      r=(trail[i]/w)|0; c=trail[i]%w;
+      pts.push((c*100+50)+','+(r*100+50));
+    }
+    if(pts.length>1){
+      s += '<polyline points="'+pts.join(' ')+'" fill="none" stroke="#e2703f" stroke-width="30" stroke-linecap="round" stroke-linejoin="round" opacity=".95"/>';
+    }
+    if(trail.length){
+      var last=trail[trail.length-1];
+      r=(last/w)|0; c=last%w;
+      s += '<circle cx="'+(c*100+50)+'" cy="'+(r*100+50)+'" r="16" fill="#fff"/>';
+    }
+    r=(q.start/w)|0; c=q.start%w;
+    s += '<circle cx="'+(c*100+50)+'" cy="'+(r*100+50)+'" r="26" fill="none" stroke="#fff" stroke-width="7" opacity=".92"/>';
+    trailG.innerHTML = s;
+  }
+  paintTrail();
+
+  function cellAt(cx, cy){
+    var b = svg.getBoundingClientRect();
+    var c = Math.floor((cx-b.left)/b.width*w);
+    var r = Math.floor((cy-b.top)/b.height*h);
+    if(c<0||c>=w||r<0||r>=h) return -1;
+    return r*w+c;
+  }
+  function adjacent(a,b){
+    var ar=(a/w)|0, ac=a%w, br=(b/w)|0, bc=b%w;
+    return Math.abs(ar-br)+Math.abs(ac-bc)===1;
+  }
+  function finish(){
+    done = true; S.locked = true;
+    var b = svg.getBoundingClientRect();
+    var cx=b.left+b.width/2, cy=b.top+b.height/2;
+    flash(cx,cy); burst(cx,cy,24,'#f0a92b');
+    floatText('一笔走完！', cx, cy-b.height*0.3, '#2f9e6b');
+    SFX.ok(0);
+    S.stars++; totalStars++;
+    store.set('tg.stars',totalStars); starTotalEl.textContent = totalStars;
+    setTimeout(function(){ S.idx++; nextQuestion(); }, 950);
+  }
+  function step(i){
+    if(done || i<0) return;
+    if(!trail.length){
+      if(i!==q.start) return;
+      trail.push(i); paintTrail(); SFX.tap(); return;
+    }
+    var last = trail[trail.length-1];
+    if(i===last) return;
+    if(trail.length>1 && i===trail[trail.length-2]){ trail.pop(); paintTrail(); SFX.tap(); return; }
+    if(trail.indexOf(i)>=0) return;
+    if(!adjacent(last,i)) return;
+    trail.push(i); paintTrail(); SFX.tap();
+    if(trail.length===total) finish();
+  }
+
+  svg.addEventListener('pointerdown', function(e){
+    if(done) return;
+    e.preventDefault();
+    try{ svg.setPointerCapture(e.pointerId); }catch(err){}
+    var i = cellAt(e.clientX, e.clientY);
+    if(hintEl) hintEl.classList.remove('on');
+    if(!trail.length){
+      if(i!==q.start){ drawing=false; return; }
+      drawing = true; step(i);
+    } else if(i===trail[trail.length-1]){
+      drawing = true;
+    } else if(i===q.start){
+      trail = []; paintTrail(); drawing = true; step(i);
+    } else {
+      drawing = false;
+    }
+    lastX = e.clientX; lastY = e.clientY;
+  });
+  svg.addEventListener('pointermove', function(e){
+    if(!drawing || done) return;
+    var k, steps=10;
+    for(k=1;k<=steps;k++){
+      step(cellAt(lastX + (e.clientX-lastX)*k/steps, lastY + (e.clientY-lastY)*k/steps));
+    }
+    lastX = e.clientX; lastY = e.clientY;
+  });
+  function endDrag(){ drawing = false; }
+  svg.addEventListener('pointerup', endDrag);
+  svg.addEventListener('pointercancel', endDrag);
+}
+
 /* ---------- 冲刺计时 ---------- */
 var tickId=null;
 function startTimer(){
@@ -894,6 +1126,7 @@ function renderResult(){
   hudTitle.textContent = '本轮结束';
   var s = S.stars;
   var word = S.game==='spin' ? '八次都转到位了，手记住了。'
+           : S.game==='stroke' ? '八张图都一笔走完了，路是先在脑子里铺的。'
            : s>=8 ? '八题全中，一次都没绕弯。'
            : s>=6 ? '很稳，节奏对了。'
            : s>=3 ? '有几题在脑子里转圈，再来一轮就顺了。'
@@ -918,7 +1151,7 @@ btnMute.addEventListener('click', function(){
 });
 
 /* ---------- 调试入口（可 ?g=rotate 直接进题型） ---------- */
-window.TG = { build:{ rotate:buildRotate, cubes:buildCubes, numbers:buildNumbers }, canonOf:canonOf, iso:isoSVG, shape:shapeSVG };
+window.TG = { build:{ rotate:buildRotate, cubes:buildCubes, numbers:buildNumbers, spin:buildSpin, flash:buildFlash, stroke:buildStroke, shadow:buildShadow }, canonOf:canonOf, iso:isoSVG, shape:shapeSVG };
 
 var qs = new URLSearchParams(location.search);
 var g0 = qs.get('g');
