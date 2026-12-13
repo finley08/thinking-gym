@@ -90,6 +90,19 @@ body{
 .seq .n{font-size:clamp(20px,4.2vw,34px);font-weight:800;padding:6px 13px;border-radius:14px;background:#fff6e6;border:1px solid var(--line);font-variant-numeric:tabular-nums}
 .seq .n.q{background:#fde3d8;color:var(--coral);border-color:#f5c2ad}
 .seq .d{color:#cdbca6;font-size:17px;line-height:1;margin-top:2px}
+.spin-q{display:grid;grid-template-rows:auto auto minmax(0,1fr);gap:6px;min-height:0}
+.fitbox{position:relative;height:min(100%,64vh);aspect-ratio:1/1;width:auto;max-width:100%;margin:0 auto;align-self:center;touch-action:none;-webkit-user-select:none}
+.fitbox .ghost,.fitbox .piece{position:absolute;inset:0;transform-origin:50% 50%;will-change:transform}
+.fitbox .ghost{color:#d9c7ae}
+.fitbox .piece{color:var(--coral)}
+.fitbox svg{position:absolute;inset:0;width:100%;height:100%;display:block}
+.fitbox .ring{position:absolute;inset:2%;border-radius:50%;border:2px dashed rgba(200,175,140,.55);pointer-events:none}
+.spin-tip{text-align:center;font-size:13px;color:var(--sub);margin:0}
+.play.memorizing .opts{opacity:0;pointer-events:none}
+.play.memorizing .board{animation:memPulse 1s ease-in-out infinite}
+@keyframes memPulse{0%,100%{transform:scale(1)}50%{transform:scale(1.035)}}
+.mem-done{display:flex;align-items:center;justify-content:center;animation:qin .3s backwards}
+.mem-done .qmark{width:clamp(72px,11vw,104px);height:clamp(72px,11vw,104px);border-radius:50%;border:4px dashed #c6ae8a;background:#fffaf0;display:grid;place-items:center;font-size:clamp(38px,6vw,56px);font-weight:800;color:#b39160;box-shadow:0 8px 18px -12px rgba(150,110,60,.6)}
 .board{animation:qin .34s cubic-bezier(.2,.8,.3,1) backwards}
 @keyframes qin{0%{opacity:0;transform:scale(.92)}100%{opacity:1;transform:none}}
 .opts .opt{animation:optin .3s ease-out backwards}
@@ -462,6 +475,89 @@ function buildNumbers(level){
   return { kind:'num', prompt:'下一个数是几？', board: board, options: opts };
 }
 
+/* ---------- 转个身（拖动旋转） & 闪记 ---------- */
+function pickShape(n){
+  for(var a=0;a<900;a++){
+    var s = randPoly(n);
+    var forms=[], cur=s, i;
+    for(i=0;i<4;i++){ forms.push(normOf(cur)); cur = rot90(cur); }
+    if(new Set(forms).size !== 4) continue;
+    if(canonOf(mirC(s)) === canonOf(s)) continue;
+    return s;
+  }
+  return [[0,0],[0,1],[1,1],[1,2],[2,2]];
+}
+function outlineSVG(cells){
+  var b=bboxOf(cells), U=100, G=8, p=6, i, x, y;
+  var s='<svg viewBox="0 0 '+(b.w*U+p*2)+' '+(b.h*U+p*2)+'" preserveAspectRatio="xMidYMid meet"><g fill="none" stroke="currentColor" stroke-width="5" stroke-dasharray="15 11" stroke-linejoin="round">';
+  for(i=0;i<cells.length;i++){
+    x=((cells[i][1]-b.minc))*U + G/2 + p;
+    y=((cells[i][0]-b.minr))*U + G/2 + p;
+    s+='<rect x="'+x+'" y="'+y+'" width="'+(U-G)+'" height="'+(U-G)+'" rx="14"/>';
+  }
+  return s+'</g></svg>';
+}
+function buildSpin(level){
+  var n = level<3 ? 5 : 6;
+  var shape = pickShape(n);
+  var k = 1 + ((Math.random()*3)|0);
+  return { kind:'spin', cells: shape, targetAngle: k*90 };
+}
+function nearMisses(shape){
+  var used={}, out=[], i, j, d, nr, nc, cells2, key, dup, v;
+  used[canonOf(shape)] = 1;
+  var mir = { cells:mirC(shape), canon:canonOf(mirC(shape)) };
+  out.push(mir); used[mir.canon] = 1;
+  var occ={};
+  for(i=0;i<shape.length;i++) occ[shape[i][0]+','+shape[i][1]] = 1;
+  for(i=0;i<shape.length;i++){
+    for(j=0;j<4;j++){
+      d=DIRS[j]; nr=shape[i][0]+d[0]; nc=shape[i][1]+d[1];
+      if(occ[nr+','+nc]) continue;
+      cells2 = shape.slice(); cells2[i]=[nr,nc];
+      if(!connected(cells2)) continue;
+      key = canonOf(cells2);
+      if(used[key]) continue;
+      dup=false;
+      for(v=0;v<out.length;v++) if(out[v].canon===key){ dup=true; break; }
+      if(dup) continue;
+      out.push({ cells:cells2, canon:key }); used[key]=1;
+    }
+  }
+  return out;
+}
+function buildFlash(level){
+  var n = level<3 ? 5 : 6;
+  var shape = pickShape(n);
+  var cands = nearMisses(shape);
+  shuffle(cands);
+  var picks = [{cells:shape, ok:true}], i;
+  var seen={}; seen[canonOf(shape)]=1;
+  for(i=0;i<cands.length && picks.length<4;i++){
+    if(seen[cands[i].canon]) continue;
+    seen[cands[i].canon]=1;
+    picks.push({cells:cands[i].cells, ok:false});
+  }
+  var guard=0;
+  while(picks.length<4 && guard++<200){
+    var s2=randPoly(n), k2=canonOf(s2);
+    if(seen[k2]) continue;
+    var bb=bboxOf(s2);
+    if(bb.w===1||bb.h===1) continue;
+    seen[k2]=1; picks.push({cells:s2, ok:false});
+  }
+  shuffle(picks);
+  var box={w:1,h:1}, bb2, j;
+  for(j=0;j<picks.length;j++){
+    bb2=bboxOf(picks[j].cells);
+    if(bb2.w>box.w) box.w=bb2.w;
+    if(bb2.h>box.h) box.h=bb2.h;
+  }
+  var opts=[];
+  for(j=0;j<picks.length;j++) opts.push({ html: shapeSVG(picks[j].cells, box), ok: picks[j].ok });
+  return { kind:'shape', prompt:'刚才那个是哪一个？', board: shapeSVG(shape), options: opts, flashMs: level<3?1200:900 };
+}
+
 /* ---------- 题型表 ---------- */
 var GAMES = {
   rotate: {
@@ -478,6 +574,16 @@ var GAMES = {
     name:'找规律', sub:'每行数都藏着一条规则', tint:'#dff3e8', ink:'#23835a', make: buildNumbers,
     icon:'<svg viewBox="0 0 32 32"><text x="16" y="23" text-anchor="middle" font-size="16" font-weight="800" fill="currentColor">1+2</text></svg>',
     wrongTip:'先看每次加了几；加不出规律，就试试乘几；还不行，看看隔一个数的那些。'
+  },
+  spin: {
+    name:'转个身', sub:'手指托住它，转到虚线上', tint:'#ffe7d2', ink:'#c9552e', make: buildSpin,
+    icon:'<svg viewBox="0 0 32 32" fill="currentColor"><rect x="4" y="10" width="13" height="13" rx="3"/><path d="M25 7a9.5 9.5 0 0 1 2.5 6.5" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/><path d="M28 6v5h-5" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    wrongTip:''
+  },
+  flash: {
+    name:'闪记', sub:'只看一眼就没了，凭印象选', tint:'#efe3f7', ink:'#7a4fa3', make: buildFlash,
+    icon:'<svg viewBox="0 0 32 32"><rect x="3" y="9" width="17" height="17" rx="3.5" fill="currentColor" opacity=".9"/><path d="M24 4l1.7 4.6L30 10.3l-4.3 1.7L24 16.6l-1.7-4.6L18 10.3l4.3-1.7z" fill="currentColor"/></svg>',
+    wrongTip:'先想轮廓：几格、哪边凸出来，再看选项。'
   }
 };
 var TOTAL = 8;
@@ -517,9 +623,9 @@ function renderHome(){
     +     '<span class="ic" style="background:#ffd9bd;color:#c9552e">'+BOLT+'</span>'
     +     '<span class="txt"><b>冲刺 60 秒</b><span>三种题混着来，答错扣 3 秒'+(best?' · 最好 '+best+' 题':'')+'</span></span>'
     +     '<span class="chev">&#8250;</span></button>'
-    +   cardHtml('rotate')+cardHtml('cubes')+cardHtml('numbers')
+    +   cardHtml('spin')+cardHtml('flash')+cardHtml('cubes')+cardHtml('numbers')
     + '</div>'
-    + '<p class="tip">下面三种是慢慢练的：没有倒计时，答错可以再想，只有第一次答对才拿星。</p>'
+    + '<p class="tip">冲刺有倒计时；下面几个慢慢来，答错可以再想。</p>'
     + '</div>';
   var btns = stage.querySelectorAll('[data-g]'), i;
   for(i=0;i<btns.length;i++){
@@ -569,6 +675,7 @@ function nextQuestion(){
   hudTitle.textContent = S.mode==='sprint' ? ('冲刺 · '+S.score+' 分') : g.name;
   var q = g.make(lv);
   S.hadWrong = false; S.locked = false;
+  if(q.kind==='spin'){ renderSpin(q); return; }
 
   var optsHtml='', i;
   var ocls = q.kind==='shape' ? 'opt shape' : 'opt';
@@ -584,6 +691,104 @@ function nextQuestion(){
     + '<div class="opts" id="opts">'+optsHtml+'</div>'
     + '</div></div>';
   $('#opts').addEventListener('click', onPick);
+
+  if(q.flashMs){
+    var playEl = stage.querySelector('.play');
+    var boardEl = stage.querySelector('.board');
+    playEl.classList.add('memorizing');
+    setTimeout(function(){
+      if(!boardEl || !boardEl.parentNode) return;
+      boardEl.innerHTML = '<div class="mem-done"><span class="qmark">?</span></div>';
+      playEl.classList.remove('memorizing');
+    }, q.flashMs);
+  }
+}
+
+/* ---------- 转个身：拖动旋转 ---------- */
+function renderSpin(q){
+  hudTitle.textContent = '转个身';
+  var theta = 0, target = q.targetAngle, done = false;
+  var startAng = 0, startTheta = 0, dragging = false, moved = 0, downAt = 0;
+
+  stage.innerHTML = '<div class="play" data-layout="spin">'
+    + topbarHtml()
+    + '<div class="spin-q">'
+    + '<p class="prompt">把它转到虚线上</p>'
+    + '<div class="hint on" id="hint">手指按住图形，转一圈试试；点一下也能转 90 度</div>'
+    + '<div class="fitbox" id="fit">'
+    +   '<div class="ghost" style="transform:rotate('+target+'deg)">'+outlineSVG(q.cells)+'</div>'
+    +   '<div class="piece" id="piece">'+shapeSVG(q.cells)+'</div>'
+    + '</div>'
+    + '</div></div>';
+
+  var fit = $('#fit'), piece = $('#piece'), hintEl = $('#hint');
+
+  function ang(e){
+    var r = fit.getBoundingClientRect();
+    return Math.atan2(e.clientY - (r.top + r.height/2), e.clientX - (r.left + r.width/2)) * 180 / Math.PI;
+  }
+  function norm(a){ a = a % 360; if(a < 0) a += 360; return a; }
+  function paint(){ piece.style.transform = 'rotate(' + theta + 'deg)'; }
+  function check(){
+    if(done) return;
+    var d = Math.abs(norm(theta - target));
+    if(d > 180) d = 360 - d;
+    if(d <= 9) finish();
+  }
+  function finish(){
+    done = true; S.locked = true;
+    theta = target;
+    piece.style.transition = 'transform .17s cubic-bezier(.2,.9,.3,1.35)';
+    paint();
+    var r = fit.getBoundingClientRect();
+    var cx = r.left + r.width/2, cy = r.top + r.height/2;
+    setTimeout(function(){
+      flash(cx, cy);
+      burst(cx, cy, 22, '#f0a92b');
+      floatText('对齐了', cx, cy - r.height*0.3, '#2f9e6b');
+      SFX.ok(0);
+    }, 150);
+    S.stars++; totalStars++;
+    store.set('tg.stars', totalStars);
+    starTotalEl.textContent = totalStars;
+    setTimeout(function(){ S.idx++; nextQuestion(); }, 980);
+  }
+
+  fit.addEventListener('pointerdown', function(e){
+    if(done || S.locked) return;
+    e.preventDefault();
+    try{ fit.setPointerCapture(e.pointerId); }catch(err){}
+    dragging = true; moved = 0; downAt = Date.now();
+    startAng = ang(e); startTheta = theta;
+    piece.style.transition = 'none';
+    if(hintEl) hintEl.classList.remove('on');
+  });
+  fit.addEventListener('pointermove', function(e){
+    if(!dragging || done) return;
+    var a = ang(e), d = a - startAng;
+    while(d > 180) d -= 360;
+    while(d < -180) d += 360;
+    if(Math.abs(d) > Math.abs(moved)) moved = d;
+    theta = startTheta + d;
+    paint();
+    check();
+  });
+  function endDrag(){
+    if(!dragging) return;
+    dragging = false;
+    var quick = (Date.now() - downAt) < 300 && Math.abs(moved) < 12;
+    if(quick && !done){
+      theta += 90;
+      piece.style.transition = 'transform .22s cubic-bezier(.2,.9,.3,1.2)';
+      paint();
+      setTimeout(check, 230);
+      return;
+    }
+    check();
+  }
+  fit.addEventListener('pointerup', endDrag);
+  fit.addEventListener('pointercancel', endDrag);
+  fit.addEventListener('pointerleave', function(e){ if(dragging && e.pointerType === 'mouse') endDrag(); });
 }
 
 /* ---------- 冲刺计时 ---------- */
@@ -688,7 +893,8 @@ function endSprint(){
 function renderResult(){
   hudTitle.textContent = '本轮结束';
   var s = S.stars;
-  var word = s>=8 ? '八题全中，一次都没绕弯。'
+  var word = S.game==='spin' ? '八次都转到位了，手记住了。'
+           : s>=8 ? '八题全中，一次都没绕弯。'
            : s>=6 ? '很稳，节奏对了。'
            : s>=3 ? '有几题在脑子里转圈，再来一轮就顺了。'
            : '这组偏难，换一组，或者先玩转一转。';
