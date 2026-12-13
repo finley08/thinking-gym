@@ -118,6 +118,33 @@
     }
     log.push('shadow 结构错误: ' + badShadow + ' / stroke 结构错误: ' + badStroke + ' / why: ' + shadowWhy);
 
+    // 连一连：解必须是一条条相邻的路径，且正好铺满全盘
+    var badConnect = 0, connWhy = '';
+    for(var i8=0;i8<150;i8++){
+      var q8 = TG.build.connect(i8%8);
+      var w8=q8.w, h8=q8.h, N8=w8*h8;
+      var adj = function(a,b){ var ar=(a/w8)|0, ac=a%w8, br=(b/w8)|0, bc=b%w8; return Math.abs(ar-br)+Math.abs(ac-bc)===1; };
+      var cover={}, okC=true, k8, j8;
+      if(q8.pairs.length < 2){ okC=false; }
+      for(k8=0;k8<q8.sol.length;k8++){
+        var seg=q8.sol[k8];
+        if(seg.length < 3){ okC=false; break; }
+        for(j8=0;j8<seg.length;j8++){
+          if(cover[seg[j8]]){ okC=false; break; }
+          cover[seg[j8]]=1;
+          if(j8>0 && !adj(seg[j8-1], seg[j8])){ okC=false; break; }
+        }
+        if(!okC) break;
+        if(q8.pairs[k8].a !== seg[0] || q8.pairs[k8].b !== seg[seg.length-1]){ okC=false; break; }
+      }
+      if(okC){
+        var cnt=0; for(var kk in cover) cnt++;
+        if(cnt !== N8) okC=false;
+      }
+      if(!okC){ badConnect++; if(!connWhy) connWhy = 'w'+w8+'h'+h8+' pairs'+q8.pairs.length; }
+    }
+    log.push('connect 解错误: ' + badConnect + ' / why: ' + connWhy);
+
     document.body.setAttribute('data-done','1');
     document.body.setAttribute('data-errors', String(errs.length));
     document.body.setAttribute('data-bad-num', String(bad));
