@@ -1,0 +1,550 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="思维小馆">
+<meta name="theme-color" content="#fbf3e6">
+<title>思维小馆 · 大圣</title>
+<style>
+:root{
+  --bg:#fbf3e6; --ink:#33291f; --sub:#8d7f6e; --card:#fffdf8; --line:#ecdfcb;
+  --coral:#e2703f; --blue:#3f7fd6; --green:#2f9e6b; --gold:#f0a92b; --r:22px;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0;overflow:hidden}
+body{
+  background:var(--bg);color:var(--ink);
+  font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,sans-serif;
+  -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;
+  overscroll-behavior:none;touch-action:manipulation;-webkit-text-size-adjust:100%;
+}
+.app{
+  height:100vh;height:100dvh;display:flex;flex-direction:column;
+  max-width:900px;margin:0 auto;
+  padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+.hud{display:flex;align-items:center;gap:8px;padding:6px 12px;flex:0 0 auto;height:62px}
+.hud-btn{width:44px;height:44px;border-radius:14px;border:0;background:transparent;color:var(--sub);font-size:27px;line-height:1;display:grid;place-items:center;cursor:pointer;transition:background .15s,transform .1s,opacity .2s}
+.hud-btn:active{transform:scale(.92);background:rgba(0,0,0,.05)}
+.hud-btn.off{opacity:.35}
+.hud-title{flex:1;text-align:center;font-size:16px;font-weight:700;letter-spacing:.04em;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hud-star{display:flex;align-items:center;gap:5px;font-size:15px;font-weight:800;color:#b8801f;background:#fdf0d5;padding:7px 13px;border-radius:999px;flex:0 0 auto}
+.hud-star span{color:var(--gold);font-size:16px}
+.stage{flex:1 1 auto;min-height:0;padding:0 16px 14px;position:relative}
+.home{height:100%;display:flex;flex-direction:column;justify-content:center;gap:18px;max-width:600px;margin:0 auto;padding-bottom:3vh}
+.home h1{font-size:clamp(30px,6vw,42px);margin:0 0 8px;letter-spacing:.05em}
+.home .sub{margin:0;color:var(--sub);font-size:15px;line-height:1.7}
+.cards{display:flex;flex-direction:column;gap:12px}
+.carditem{display:flex;align-items:center;gap:15px;width:100%;text-align:left;background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:15px 17px;cursor:pointer;font:inherit;color:inherit;box-shadow:0 1px 0 rgba(120,90,60,.05),0 14px 26px -22px rgba(90,60,30,.9);transition:transform .12s}
+.carditem:active{transform:scale(.985)}
+.carditem .ic{width:54px;height:54px;border-radius:16px;display:grid;place-items:center;flex:0 0 auto}
+.carditem .ic svg{width:30px;height:30px}
+.carditem .txt{display:flex;flex-direction:column;gap:4px;min-width:0;flex:1}
+.carditem b{font-size:19px}
+.carditem .txt span{font-size:13.5px;color:var(--sub)}
+.carditem .chev{color:#cfc0ab;font-size:22px}
+.tip{color:var(--sub);font-size:13px;line-height:1.75;margin:2px 0 0}
+.play{height:100%;display:grid;grid-template-rows:auto minmax(0,1fr);gap:9px}
+.qbody{display:grid;grid-template-rows:auto auto minmax(0,1fr) minmax(0,1.1fr);gap:6px;min-height:0}
+.play[data-layout="num"] .qbody{grid-template-rows:auto auto auto auto;align-content:center;gap:14px}
+.play[data-layout="num"] .opts{width:100%;max-width:640px;margin:0 auto}
+.play[data-layout="num"] .opt{min-height:clamp(96px,15vh,152px)}
+.play[data-layout="num"] .seq{margin:6px 0}
+.bar{height:6px;border-radius:99px;background:#ece0cc;overflow:hidden;flex:0 0 auto;margin-top:2px}
+.bar i{display:block;height:100%;width:0;border-radius:99px;background:linear-gradient(90deg,#f0a92b,#e2703f);transition:width .35s ease}
+.prompt{margin:0;font-size:clamp(17px,2.5vw,21px);font-weight:700;line-height:1.4;text-align:center}
+.hint{height:44px;display:flex;align-items:center;justify-content:center;text-align:center;font-size:14px;line-height:1.45;color:#9a6a4a;padding:0 4px;opacity:0;transition:opacity .28s}
+.hint.on{opacity:1}
+.board{min-height:0;display:flex;align-items:center;justify-content:center;color:var(--coral);padding:2px 6px}
+.board svg{width:100%;height:100%;max-width:480px;max-height:420px;display:block;filter:drop-shadow(0 12px 16px rgba(165,95,55,.16))}
+.opts{min-height:0;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;gap:11px}
+.opt{min-height:0;min-width:0;border:1px solid var(--line);padding:8px;border-radius:20px;background:var(--card);color:var(--ink);font:inherit;cursor:pointer;display:grid;place-items:center;overflow:hidden;transition:transform .1s,background .25s,border-color .25s,opacity .25s;box-shadow:0 1px 0 rgba(120,90,60,.05),0 14px 24px -22px rgba(90,60,30,.9)}
+.opt svg{width:100%;height:100%;display:block}
+.opt.shape{padding:6%;color:#4a3a2b}
+@media (min-aspect-ratio:4/3){
+  .qbody{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr);gap:4px 20px}
+  .qbody .prompt{grid-column:1/-1;grid-row:1}
+  .qbody .hint{grid-column:1/-1;grid-row:2}
+  .qbody .board{grid-column:1;grid-row:3}
+  .qbody .opts{grid-column:2;grid-row:3;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr}
+  .play[data-layout="num"] .qbody{grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto auto auto;align-content:center;gap:10px}
+  .play[data-layout="num"] .prompt{grid-column:1/-1;grid-row:auto}
+  .play[data-layout="num"] .hint{grid-column:1/-1;grid-row:auto;height:36px}
+  .play[data-layout="num"] .board{grid-column:1/-1;grid-row:auto;min-height:0}
+  .play[data-layout="num"] .seq{margin:0}
+  .play[data-layout="num"] .opts{grid-column:1/-1;grid-row:auto;grid-template-columns:repeat(4,minmax(0,1fr));grid-template-rows:1fr;height:clamp(120px,22vh,190px);width:100%;max-width:940px;margin:0 auto}
+  .play[data-layout="num"] .opt{min-height:0}
+}
+
+.opt:active{transform:scale(.965)}
+.opt.ok{background:#e6f7ee;border-color:#8fd3ac}
+.opt.no{opacity:.35;background:#f4ece3;border-color:#e6d6c8}
+.opt .big{font-size:clamp(26px,6.4vw,50px);font-weight:800;letter-spacing:.02em;font-variant-numeric:tabular-nums}
+@keyframes shake{0%,100%{transform:translateX(0)}20%{transform:translateX(-6px)}40%{transform:translateX(6px)}60%{transform:translateX(-4px)}80%{transform:translateX(4px)}}
+.shake{animation:shake .34s}
+.seq{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px;color:var(--ink)}
+.seq .n{font-size:clamp(20px,4.2vw,34px);font-weight:800;padding:6px 13px;border-radius:14px;background:#fff6e6;border:1px solid var(--line);font-variant-numeric:tabular-nums}
+.seq .n.q{background:#fde3d8;color:var(--coral);border-color:#f5c2ad}
+.seq .d{color:#cdbca6;font-size:17px;line-height:1;margin-top:2px}
+.result{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center}
+.result .big{font-size:clamp(56px,14vw,104px);line-height:1;color:var(--gold);filter:drop-shadow(0 10px 14px rgba(220,160,40,.3))}
+.result .score{font-size:clamp(30px,7vw,48px);font-weight:800;font-variant-numeric:tabular-nums}
+.result .word{color:var(--sub);font-size:15px;line-height:1.7;margin:0 0 12px;max-width:80%}
+.result .row{display:flex;gap:12px;flex-wrap:wrap;justify-content:center}
+.btn{font:inherit;font-weight:700;font-size:17px;border:0;border-radius:18px;padding:15px 26px;cursor:pointer;background:var(--coral);color:#fff;box-shadow:0 14px 26px -16px rgba(226,112,63,.95)}
+.btn:active{transform:scale(.97)}
+.btn.ghost{background:#fff;color:var(--ink);border:1px solid var(--line);box-shadow:none}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="hud">
+    <button class="hud-btn" id="btnBack" type="button" aria-label="返回">&#8249;</button>
+    <div class="hud-title" id="hudTitle">思维小馆</div>
+    <div class="hud-star"><span>&#9733;</span><b id="starTotal">0</b></div>
+    <button class="hud-btn" id="btnMute" type="button" aria-label="声音">&#9834;</button>
+  </header>
+  <main class="stage" id="stage"></main>
+</div>
+<script>
+(function(){
+'use strict';
+
+var $ = function(s,r){ return (r||document).querySelector(s); };
+var stage = $('#stage');
+var hudTitle = $('#hudTitle');
+var starTotalEl = $('#starTotal');
+var btnMute = $('#btnMute');
+
+/* ---------- 存档 ---------- */
+var store = {
+  get: function(k,d){ try{ var v=localStorage.getItem(k); return v===null?d:JSON.parse(v); }catch(e){ return d; } },
+  set: function(k,v){ try{ localStorage.setItem(k,JSON.stringify(v)); }catch(e){} }
+};
+
+/* ---------- 声音（iOS 必须手势后初始化） ---------- */
+var actx=null, muted=store.get('tg.muted',false);
+btnMute.classList.toggle('off', muted);
+function initAudio(){
+  if(actx) return;
+  var C = window.AudioContext || window.webkitAudioContext;
+  if(!C) return;
+  try{ actx = new C(); }catch(e){ actx=null; }
+}
+function tone(f,dur,type,vol,at){
+  if(!actx || muted) return;
+  if(actx.state === 'suspended'){ try{ actx.resume(); }catch(e){} }
+  var t0 = actx.currentTime + (at||0);
+  var o = actx.createOscillator(), g = actx.createGain();
+  o.type = type||'sine';
+  o.frequency.setValueAtTime(f,t0);
+  g.gain.setValueAtTime(0.0001,t0);
+  g.gain.exponentialRampToValueAtTime(vol||0.11,t0+0.012);
+  g.gain.exponentialRampToValueAtTime(0.0001,t0+dur);
+  o.connect(g); g.connect(actx.destination);
+  o.start(t0); o.stop(t0+dur+0.04);
+}
+var SFX = {
+  tap: function(){ tone(560,.06,'triangle',.06); },
+  ok:  function(){ tone(660,.10,'sine',.12,0); tone(880,.10,'sine',.12,.09); tone(1175,.17,'sine',.09,.18); },
+  no:  function(){ tone(300,.11,'sine',.09,0); tone(232,.14,'sine',.07,.10); },
+  win: function(){ var f=[523,659,784,1047],i; for(i=0;i<f.length;i++) tone(f[i],.18,'sine',.10,i*0.11); }
+};
+document.addEventListener('pointerdown', initAudio, {once:true, passive:true});
+document.addEventListener('click', initAudio, true);
+
+/* ---------- 工具 ---------- */
+function shuffle(a){ for(var i=a.length-1;i>0;i--){ var j=(Math.random()*(i+1))|0; var t=a[i]; a[i]=a[j]; a[j]=t; } return a; }
+var DIRS=[[1,0],[-1,0],[0,1],[0,-1]];
+function randPoly(n){
+  var cells=[[0,0]], seen={'0,0':1}, guard=0;
+  while(cells.length<n && guard++<500){
+    var c=cells[(Math.random()*cells.length)|0];
+    var d=DIRS[(Math.random()*4)|0];
+    var nr=c[0]+d[0], nc=c[1]+d[1], k=nr+','+nc;
+    if(!seen[k]){ seen[k]=1; cells.push([nr,nc]); }
+  }
+  return cells;
+}
+function rot90(c){ var o=[],i; for(i=0;i<c.length;i++) o.push([c[i][1],-c[i][0]]); return o; }
+function mirC(c){ var o=[],i; for(i=0;i<c.length;i++) o.push([c[i][0],-c[i][1]]); return o; }
+function normOf(cells){
+  var minr=1e9, minc=1e9, i, tmp=[];
+  for(i=0;i<cells.length;i++){
+    if(cells[i][0]<minr) minr=cells[i][0];
+    if(cells[i][1]<minc) minc=cells[i][1];
+  }
+  for(i=0;i<cells.length;i++) tmp.push((cells[i][0]-minr)+','+(cells[i][1]-minc));
+  tmp.sort();
+  return tmp.join(' ');
+}
+function canonOf(cells){
+  var best=null, cur=cells, i, out;
+  for(i=0;i<4;i++){
+    out = normOf(cur);
+    if(best===null || out<best) best=out;
+    cur = rot90(cur);
+  }
+  return best;
+}
+function bboxOf(cells){
+  var minr=1e9,minc=1e9,maxr=-1e9,maxc=-1e9,i;
+  for(i=0;i<cells.length;i++){
+    if(cells[i][0]<minr)minr=cells[i][0]; if(cells[i][1]<minc)minc=cells[i][1];
+    if(cells[i][0]>maxr)maxr=cells[i][0]; if(cells[i][1]>maxc)maxc=cells[i][1];
+  }
+  return { minr:minr, minc:minc, w:maxc-minc+1, h:maxr-minr+1 };
+}
+function shapeSVG(cells, box){
+  var b=bboxOf(cells), U=100, G=8, p=6;
+  var bw = box ? box.w : b.w, bh = box ? box.h : b.h;
+  var ox = (bw-b.w)/2, oy = (bh-b.h)/2;
+  var s='<svg viewBox="0 0 '+(bw*U+p*2)+' '+(bh*U+p*2)+'" preserveAspectRatio="xMidYMid meet"><g fill="currentColor">';
+  for(var i=0;i<cells.length;i++){
+    var x=((cells[i][1]-b.minc)+ox)*U + G/2 + p;
+    var y=((cells[i][0]-b.minr)+oy)*U + G/2 + p;
+    s+='<rect x="'+x+'" y="'+y+'" width="'+(U-G)+'" height="'+(U-G)+'" rx="14"/>';
+  }
+  return s+'</g></svg>';
+}
+
+/* ---------- 题型一：转一转 ---------- */
+function connected(cells){
+  var set={}, seen={}, stack=[cells[0]], cnt=0, i, c, key, nr, nc, nk;
+  for(i=0;i<cells.length;i++) set[cells[i][0]+','+cells[i][1]]=1;
+  while(stack.length){
+    c=stack.pop(); key=c[0]+','+c[1];
+    if(seen[key]) continue;
+    seen[key]=1; cnt++;
+    for(i=0;i<4;i++){
+      nr=c[0]+DIRS[i][0]; nc=c[1]+DIRS[i][1]; nk=nr+','+nc;
+      if(set[nk] && !seen[nk]) stack.push([nr,nc]);
+    }
+  }
+  return cnt === cells.length;
+}
+function buildRotate(level){
+  var n = level<2 ? 4 : (level<5 ? 5 : 6);
+  var shape=null, canonShape, canonMirror, i, j, a, cur, forms;
+  for(a=0;a<900;a++){
+    var s = randPoly(n);
+    forms=[]; cur=s;
+    for(i=0;i<4;i++){ forms.push(normOf(cur)); cur = rot90(cur); }
+    if(new Set(forms).size !== 4) continue;
+    if(canonOf(mirC(s)) === canonOf(s)) continue;
+    shape = s; break;
+  }
+  if(!shape) shape=[[0,0],[0,1],[1,1],[1,2],[2,2]];
+  canonShape = canonOf(shape);
+  canonMirror = canonOf(mirC(shape));
+
+  var k = 1 + ((Math.random()*3)|0);
+  var correct = shape;
+  for(i=0;i<k;i++) correct = rot90(correct);
+
+  var picks = [{cells:correct, ok:true}];
+  var used = {}; used[canonShape] = 1;
+  if(canonMirror !== canonShape){ picks.push({cells:mirC(shape), ok:false}); used[canonMirror] = 1; }
+
+  var occ={}, cands=[], cells2, d, nr, nc, key, dup, v;
+  for(i=0;i<shape.length;i++) occ[shape[i][0]+','+shape[i][1]]=1;
+  for(i=0;i<shape.length;i++){
+    for(j=0;j<4;j++){
+      d=DIRS[j]; nr=shape[i][0]+d[0]; nc=shape[i][1]+d[1];
+      if(occ[nr+','+nc]) continue;
+      cells2 = shape.slice(); cells2[i]=[nr,nc];
+      if(!connected(cells2)) continue;
+      key = canonOf(cells2);
+      if(used[key]) continue;
+      dup=false;
+      for(v=0;v<cands.length;v++) if(cands[v].canon===key){ dup=true; break; }
+      if(dup) continue;
+      cands.push({cells:cells2, canon:key});
+    }
+  }
+  shuffle(cands);
+  for(i=0;i<cands.length && picks.length<4;i++){
+    if(used[cands[i].canon]) continue;
+    used[cands[i].canon]=1;
+    picks.push({cells:cands[i].cells, ok:false});
+  }
+  var guard=0, s2, k2, bb2;
+  while(picks.length<4 && guard++<300){
+    s2=randPoly(n); k2=canonOf(s2);
+    if(used[k2]) continue;
+    bb2=bboxOf(s2);
+    if(bb2.w===1 || bb2.h===1) continue;
+    used[k2]=1; picks.push({cells:s2, ok:false});
+  }
+  shuffle(picks);
+  var box={ w:1, h:1 }, bb;
+  for(j=0;j<picks.length;j++){
+    bb = bboxOf(picks[j].cells);
+    if(bb.w>box.w) box.w=bb.w;
+    if(bb.h>box.h) box.h=bb.h;
+  }
+  var opts=[];
+  for(j=0;j<picks.length;j++) opts.push({ html: shapeSVG(picks[j].cells, box), ok: picks[j].ok });
+  return { kind:'shape', prompt:'上面这块，转个身是哪一个？', board: shapeSVG(shape), options: opts };
+}
+
+
+
+/* ---------- 题型二：数方块 ---------- */
+function isoSVG(hs,N){
+  var S=44, DH=22, HH=50, pad=12;
+  var maxZ=0,i,x,y,z,d,h;
+  for(i=0;i<hs.length;i++) if(hs[i]>maxZ) maxZ=hs[i];
+  if(maxZ<1) maxZ=1;
+  var OX = (N-1)*S + S + pad;
+  var OY = pad + maxZ*HH + DH;
+  var vbW = 2*((N-1)*S + S) + pad*2;
+  var vbH = 2*(N-1)*DH + 2*DH + HH + maxZ*HH + pad*2;
+  var out = '<svg viewBox="0 0 '+vbW+' '+vbH+'" preserveAspectRatio="xMidYMid meet"><g stroke="rgba(146,92,28,.55)" stroke-width="1.3" stroke-linejoin="round">';
+  var order=[];
+  for(d=0; d<=2*(N-1); d++){
+    for(x=0;x<N;x++){
+      y=d-x; if(y<0||y>=N) continue;
+      h=hs[y*N+x];
+      for(z=0;z<h;z++) order.push([x,y,z]);
+    }
+  }
+  for(i=0;i<order.length;i++){
+    var px = OX + (order[i][0]-order[i][1])*S;
+    var py = OY + (order[i][0]+order[i][1])*DH - order[i][2]*HH;
+    out += '<polygon points="'+px+','+(py-DH)+' '+(px+S)+','+py+' '+px+','+(py+DH)+' '+(px-S)+','+py+'" fill="#ffe0a8"/>';
+    out += '<polygon points="'+(px-S)+','+py+' '+px+','+(py+DH)+' '+px+','+(py+DH+HH)+' '+(px-S)+','+(py+HH)+'" fill="#d99b4c"/>';
+    out += '<polygon points="'+px+','+(py+DH)+' '+(px+S)+','+py+' '+(px+S)+','+(py+HH)+' '+px+','+(py+DH+HH)+'" fill="#f0bd72"/>';
+  }
+  return out+'</g></svg>';
+}
+function buildCubes(level){
+  var N=3, hs=[], total=0, nz=0, i, tries=0;
+  var zmax = level>=3 ? 3 : 2;
+  do{
+    hs=[];
+    for(i=0;i<N*N;i++){
+      var r=Math.random();
+      if(r<0.36) hs.push(0);
+      else if(r<0.72) hs.push(1);
+      else if(r<0.93) hs.push(2);
+      else hs.push(zmax);
+    }
+    total=0; nz=0;
+    for(i=0;i<hs.length;i++){ total+=hs[i]; if(hs[i]>0) nz++; }
+    tries++;
+  }while(tries<500 && (nz<5 || total<7 || total>14));
+
+  var cand = shuffle([total-3,total-2,total-1,total+1,total+2,total+3]);
+  var nums=[total];
+  for(i=0;i<cand.length && nums.length<4;i++){
+    if(cand[i]>0 && nums.indexOf(cand[i])<0) nums.push(cand[i]);
+  }
+  nums = shuffle(nums);
+  var opts=[];
+  for(i=0;i<nums.length;i++) opts.push({ html:'<span class="big">'+nums[i]+'</span>', ok: nums[i]===total });
+  return { kind:'shape', prompt:'一共有多少个小方块？', board: isoSVG(hs,N), options: opts };
+}
+
+/* ---------- 题型三：找规律 ---------- */
+function buildNumbers(level){
+  var kinds;
+  if(level<2) kinds=['arith','geom'];
+  else if(level<4) kinds=['arith','geom','alt'];
+  else kinds=['arith','geom','alt','fib'];
+  var kind = kinds[(Math.random()*kinds.length)|0];
+  var seq=[], ans=0, d=0, a=0, b=0, i, v;
+
+  if(kind==='arith'){
+    d = 2 + ((Math.random()*8)|0);
+    a = 2 + ((Math.random()*(level<3?10:22))|0);
+    for(i=0;i<4;i++) seq.push(a+i*d);
+    ans = a+4*d;
+  } else if(kind==='geom'){
+    var r = level<3 ? 2 : (Math.random()<0.5?2:3);
+    a = 1 + ((Math.random()*3)|0);
+    v=a; for(i=0;i<4;i++){ seq.push(v); v*=r; }
+    ans=v;
+  } else if(kind==='alt'){
+    a = 3 + ((Math.random()*10)|0);
+    b = 4 + ((Math.random()*10)|0);
+    d = 3 + ((Math.random()*6)|0);
+    seq=[a,b,a+d,b+d];
+    ans=a+2*d;
+  } else {
+    a = 1+((Math.random()*4)|0);
+    b = a+1+((Math.random()*5)|0);
+    seq=[a,b,a+b,a+2*b];
+    ans=2*a+3*b;
+  }
+
+  var cand2 = shuffle([ans-1,ans+1,ans-2,ans+2,ans-3,ans+3,ans+a,ans-a,ans+5,ans-5]);
+  var nums=[ans];
+  for(i=0;i<cand2.length && nums.length<4;i++){
+    if(cand2[i]>0 && nums.indexOf(cand2[i])<0) nums.push(cand2[i]);
+  }
+  nums = shuffle(nums);
+
+  var board='<div class="seq">';
+  for(i=0;i<seq.length;i++) board += '<span class="n">'+seq[i]+'</span><span class="d">&#8250;</span>';
+  board += '<span class="n q">?</span></div>';
+
+  var opts=[];
+  for(i=0;i<nums.length;i++) opts.push({ html:'<span class="big">'+nums[i]+'</span>', ok: nums[i]===ans });
+  return { kind:'num', prompt:'下一个数是几？', board: board, options: opts };
+}
+
+/* ---------- 题型表 ---------- */
+var GAMES = {
+  rotate: {
+    name:'转一转', sub:'同一个图形，只是转了身', tint:'#fde3d8', ink:'#c9552e', make: buildRotate,
+    icon:'<svg viewBox="0 0 32 32" fill="currentColor"><rect x="3" y="10" width="12" height="12" rx="2.5"/><rect x="18" y="11" width="12" height="12" rx="2.5" transform="rotate(16 24 17)"/></svg>',
+    wrongTip:'这几块里只有一块是它转过来的，另外几块是照镜子照出来的，翻得像，其实转不过去。'
+  },
+  cubes: {
+    name:'数方块', sub:'看见的加藏起来的', tint:'#e3eefc', ink:'#2f6bb5', make: buildCubes,
+    icon:'<svg viewBox="0 0 32 32"><path d="M16 3l12 7-12 7-12-7z" fill="currentColor" opacity=".95"/><path d="M4 10l12 7v12L4 22z" fill="currentColor" opacity=".6"/><path d="M28 10l-12 7v12l12-7z" fill="currentColor" opacity=".8"/></svg>',
+    wrongTip:'藏在后面的方块也要算。先挑最高的那一列，它底下的都算上，再加旁边。'
+  },
+  numbers: {
+    name:'找规律', sub:'每行数都藏着一条规则', tint:'#dff3e8', ink:'#23835a', make: buildNumbers,
+    icon:'<svg viewBox="0 0 32 32"><text x="16" y="23" text-anchor="middle" font-size="16" font-weight="800" fill="currentColor">1+2</text></svg>',
+    wrongTip:'先看每次加了几；加不出规律，就试试乘几；还不行，看看隔一个数的那些。'
+  }
+};
+var TOTAL = 8;
+
+/* ---------- 状态 ---------- */
+var S = { game:null, idx:0, stars:0, hadWrong:false, locked:false };
+var totalStars = store.get('tg.stars',0) || 0;
+starTotalEl.textContent = totalStars;
+
+/* ---------- 提示条 ---------- */
+var hintTimer=null;
+function showHint(t){
+  var el = document.getElementById('hint');
+  if(!el) return;
+  el.textContent = t;
+  el.classList.add('on');
+  if(hintTimer) clearTimeout(hintTimer);
+  hintTimer = setTimeout(function(){ el.classList.remove('on'); }, 3600);
+}
+
+/* ---------- 首页 ---------- */
+function cardHtml(key){
+  var g=GAMES[key];
+  return '<button class="carditem" type="button" data-g="'+key+'">'
+    + '<span class="ic" style="background:'+g.tint+';color:'+g.ink+'">'+g.icon+'</span>'
+    + '<span class="txt"><b>'+g.name+'</b><span>'+g.sub+'</span></span>'
+    + '<span class="chev">&#8250;</span></button>';
+}
+function renderHome(){
+  hudTitle.textContent='思维小馆';
+  stage.innerHTML = '<div class="home">'
+    + '<div><h1>思维小馆</h1><p class="sub">给大圣的思维小练习，一组 8 题。<br>没有倒计时，答错可以再想。</p></div>'
+    + '<div class="cards">'+cardHtml('rotate')+cardHtml('cubes')+cardHtml('numbers')+'</div>'
+    + '<p class="tip">只有第一次就答对，才拿一颗星。星星一直攒着，不会清零。</p>'
+    + '</div>';
+  var btns = stage.querySelectorAll('[data-g]'), i;
+  for(i=0;i<btns.length;i++){
+    btns[i].addEventListener('click', function(){ SFX.tap(); startGame(this.getAttribute('data-g')); });
+  }
+}
+
+/* ---------- 出题 ---------- */
+function startGame(key){
+  S.game = key; S.idx = 0; S.stars = 0; S.locked = false; S.hadWrong = false;
+  nextQuestion();
+}
+function nextQuestion(){
+  if(S.idx >= TOTAL){ renderResult(); return; }
+  var g = GAMES[S.game];
+  hudTitle.textContent = g.name;
+  var q = g.make(S.idx);
+  S.hadWrong = false; S.locked = false;
+
+  var optsHtml='', i;
+  var ocls = q.kind==='shape' ? 'opt shape' : 'opt';
+  for(i=0;i<q.options.length;i++){
+    optsHtml += '<button class="'+ocls+'" type="button" data-ok="'+(q.options[i].ok?1:0)+'">'+q.options[i].html+'</button>';
+  }
+  stage.innerHTML = '<div class="play" data-layout="'+(q.kind==='num'?'num':'shape')+'">'
+    + '<div class="bar"><i id="bar"></i></div>'
+    + '<div class="qbody">'
+    + '<p class="prompt">'+q.prompt+'</p>'
+    + '<div class="hint" id="hint"></div>'
+    + '<div class="board">'+q.board+'</div>'
+    + '<div class="opts" id="opts">'+optsHtml+'</div>'
+    + '</div></div>';
+  var bar = $('#bar');
+  if(bar) bar.style.width = Math.round(S.idx/TOTAL*100)+'%';
+  $('#opts').addEventListener('click', onPick);
+}
+
+/* ---------- 选择 ---------- */
+function onPick(e){
+  var el = e.target && e.target.closest ? e.target.closest('.opt') : null;
+  if(!el || S.locked) return;
+  if(el.classList.contains('no') || el.classList.contains('ok')) return;
+  var ok = el.getAttribute('data-ok')==='1';
+
+  if(ok){
+    S.locked = true;
+    el.classList.add('ok');
+    SFX.ok();
+    if(!S.hadWrong){ S.stars++; totalStars++; store.set('tg.stars',totalStars); starTotalEl.textContent = totalStars; }
+    var bar = $('#bar');
+    if(bar) bar.style.width = Math.round((S.idx+1)/TOTAL*100)+'%';
+    setTimeout(function(){ S.idx++; nextQuestion(); }, 720);
+  } else {
+    S.hadWrong = true;
+    el.classList.add('no');
+    el.classList.add('shake');
+    el.disabled = true;
+    setTimeout(function(){ el.classList.remove('shake'); }, 400);
+    SFX.no();
+    showHint(GAMES[S.game].wrongTip);
+  }
+}
+
+/* ---------- 结算 ---------- */
+function renderResult(){
+  hudTitle.textContent = '本轮结束';
+  var s = S.stars;
+  var word = s>=8 ? '八题全中，一次都没绕弯。'
+           : s>=6 ? '很稳，节奏对了。'
+           : s>=3 ? '有几题在脑子里转圈，再来一轮就顺了。'
+           : '这组偏难，换一组，或者先玩转一转。';
+  stage.innerHTML = '<div class="result">'
+    + '<div class="big">&#9733;</div>'
+    + '<div class="score">'+s+' / '+TOTAL+'</div>'
+    + '<p class="word">'+word+'</p>'
+    + '<div class="row"><button class="btn" type="button" id="again">再来一轮</button><button class="btn ghost" type="button" id="home">换个题型</button></div>'
+    + '</div>';
+  SFX.win();
+  $('#again').addEventListener('click', function(){ startGame(S.game); });
+  $('#home').addEventListener('click', function(){ SFX.tap(); renderHome(); });
+}
+
+/* ---------- 顶栏 ---------- */
+$('#btnBack').addEventListener('click', function(){ SFX.tap(); renderHome(); });
+btnMute.addEventListener('click', function(){
+  muted = !muted; store.set('tg.muted',muted);
+  btnMute.classList.toggle('off', muted);
+  if(!muted) SFX.tap();
+});
+
+/* ---------- 调试入口（可 ?g=rotate 直接进题型） ---------- */
+window.TG = { build:{ rotate:buildRotate, cubes:buildCubes, numbers:buildNumbers }, canonOf:canonOf, iso:isoSVG, shape:shapeSVG };
+
+var qs = new URLSearchParams(location.search);
+var g0 = qs.get('g');
+if(g0 && GAMES[g0]){ startGame(g0); } else { renderHome(); }
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="utf-8"><title>selftest</title>
+<style>body{font:13px/1.5 monospace;padding:16px;white-space:pre-wrap}</style>
+</head>
+<body>
+<div id="boot">running…</div>
+<button id="btnBack" style="display:none"></button>
+<div id="hudTitle" style="display:none"></div>
+<b id="starTotal" style="display:none"></b>
+<button id="btnMute" style="display:none"></button>
+<main id="stage" style="display:none"></main>
+<div id="toast" style="display:none"></div>
+<script>
+(async function(){
+  var log = [];
+  try{
+    var html = await (await fetch('index.html')).text();
+    var m = html.match(/<script>([\s\S]*)<\/script>/);
+    if(!m) throw new Error('script block not found');
+    window.localStorage.clear();
+    (0, eval)(m[1]);
+    var TG = window.TG;
+    if(!TG) throw new Error('window.TG missing');
+    log.push('hook ok');
+
+    var L = [0,1,2,3,4,5,6,7];
+    var errs = [];
+    ['rotate','cubes','numbers'].forEach(function(name){
+      for(var r=0;r<40;r++){
+        L.forEach(function(lv){
+          var q;
+          try { q = TG.build[name](lv); }
+          catch(e){ errs.push(name+' L'+lv+' throw '+e.message); return; }
+          if(!q.options || q.options.length !== 4) errs.push(name+' L'+lv+' optCount');
+          var ok = q.options.filter(function(o){return o.ok;}).length;
+          if(ok !== 1) errs.push(name+' L'+lv+' okCount='+ok);
+          var hs = q.options.map(function(o){return o.html;});
+          if(new Set(hs).size !== hs.length) errs.push(name+' L'+lv+' dupOption');
+          var all = q.board + hs.join('');
+          if(/NaN|undefined|Infinity/.test(all)) errs.push(name+' L'+lv+' badValue');
+          if(!q.prompt || q.prompt.length < 3) errs.push(name+' L'+lv+' prompt');
+        });
+      }
+    });
+    log.push('cases: ' + (3*40*8) + '  errors: ' + errs.length);
+    errs.slice(0,12).forEach(function(e){ log.push('  ! ' + e); });
+
+    // 数字题：选项必须是互不相同的正整数
+    var bad = 0;
+    for(var i=0;i<60;i++){
+      var q2 = TG.build.numbers(i%8);
+      var v = q2.options.map(function(o){ return parseInt(o.html.replace(/[^0-9]/g,''),10); });
+      if(new Set(v).size !== v.length || v.some(function(x){ return !isFinite(x) || x<=0; })) bad++;
+    }
+    log.push('numbers bad options: ' + bad);
+
+    // 视觉题：正确项必须与题干图形不同（确实是转过的）
+    var sameCnt = 0;
+    for(var i2=0;i2<60;i2++){
+      var q3 = TG.build.rotate(i2%8);
+      var correctHtml = q3.options.filter(function(o){return o.ok;})[0].html;
+      if(correctHtml === q3.board) sameCnt++;
+    }
+    log.push('rotate 正确项与题干完全相同的次数: ' + sameCnt);
+
+    // 图形题：四个选项的格数必须与题干一致（否则说明走了 fallback，题目就"数格子就能做"）
+    var cellMismatch = 0, shapesSeen = {};
+    for(var i3=0;i3<200;i3++){
+      var q4 = TG.build.rotate(i3%8);
+      var bn = (q4.board.match(/<rect/g)||[]).length;
+      shapesSeen[bn] = (shapesSeen[bn]||0) + 1;
+      q4.options.forEach(function(o){
+        var on = (o.html.match(/<rect/g)||[]).length;
+        if(on !== bn) cellMismatch++;
+      });
+    }
+    log.push('rotate 选项格数与题干不一致: ' + cellMismatch);
+
+    // 手性校验：从 SVG 坐标还原格子，检查"1 个能转出来 + 3 个是镜像"
+    function cellsOf(h){
+      var out=[], re=/<rect x="([-0-9.]+)" y="([-0-9.]+)"/g, m;
+      while((m=re.exec(h))) out.push([Math.round(parseFloat(m[2])/100), Math.round(parseFloat(m[1])/100)]);
+      return out;
+    }
+    var badChir = 0, badMirror = 0, badPick = 0, sample = null;
+    for(var i5=0;i5<200;i5++){
+      var q5 = TG.build.rotate(i5%8);
+      var bc = cellsOf(q5.board);
+      var cb = TG.canonOf(bc);
+      var cm = TG.canonOf(bc.map(function(c){return [c[0],-c[1]];}));
+      var cs = q5.options.map(function(o){ return TG.canonOf(cellsOf(o.html)); });
+      if(cs.filter(function(x){return x===cb;}).length !== 1) badChir++;
+      if(new Set(cs).size !== 4){ badMirror++; if(!sample) sample = { cb: cb, cs: cs }; }
+      var ci = q5.options.map(function(o){return o.ok;}).indexOf(true);
+      if(cs[ci] !== cb) badPick++;
+    }
+    log.push('rotate 正确项唯一: ' + badChir + ' / 选项互不相同: ' + badMirror + ' / 正确项选错: ' + badPick);
+    if(sample) log.push('sample: ' + JSON.stringify(sample));
+    log.push('rotate 题干预设格数分布: ' + JSON.stringify(shapesSeen));
+
+    document.body.setAttribute('data-done','1');
+    document.body.setAttribute('data-errors', String(errs.length));
+    document.body.setAttribute('data-bad-num', String(bad));
+    document.body.setAttribute('data-same', String(sameCnt));
+  }catch(e){
+    log.push('FAIL ' + e.message);
+    document.body.setAttribute('data-done','1');
+    document.body.setAttribute('data-errors','-1');
+  }
+  document.getElementById('boot').textContent = log.join('\n');
+})();
+</script>
+</body>
+</html>
