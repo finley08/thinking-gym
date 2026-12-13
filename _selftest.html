@@ -173,6 +173,24 @@
     }
     log.push('shikaku 解错误: ' + badShk + ' / 平均线索 ' + (shkClueSum/120).toFixed(1) + ' / why: ' + shkWhy);
 
+    // 完美立方体：四个选项里恰好一个和缺口同形（允许旋转），其余都不与它同形
+    var badVox = 0, voxWhy = '', voxShapes = {};
+    for(var i10=0;i10<80;i10++){
+      var q10 = TG.build.perfect(i10%8);
+      if(!q10 || !q10.options || q10.options.length!==4){ badVox++; voxWhy=voxWhy||'optCount'; continue; }
+      var okc10 = q10.options.filter(function(o){return o.ok;}).length;
+      if(okc10!==1){ badVox++; voxWhy=voxWhy||('ok='+okc10); }
+      var hs10 = q10.options.map(function(o){return o.html;});
+      if(new Set(hs10).size!==4){ badVox++; voxWhy=voxWhy||'dupHtml'; }
+      if(new Set(q10.optKeys).size!==4){ badVox++; voxWhy=voxWhy||'dupKey'; }
+      if(q10.optKeys.filter(function(k){return k===q10.pieceKey;}).length!==1){ badVox++; voxWhy=voxWhy||'pieceKeyMiss'; }
+      var ci10 = q10.options.map(function(o){return o.ok;}).indexOf(true);
+      if(q10.optKeys[ci10]!==q10.pieceKey){ badVox++; voxWhy=voxWhy||'okMismatch'; }
+      if(/NaN|undefined|Infinity/.test(q10.board+hs10.join(''))){ badVox++; voxWhy=voxWhy||'badValue'; }
+      voxShapes[q10.pieceKey]=1;
+    }
+    log.push('perfect 结构错误: ' + badVox + ' / 缺口形状种类: ' + Object.keys(voxShapes).length + ' / why: ' + voxWhy);
+
     document.body.setAttribute('data-done','1');
     document.body.setAttribute('data-errors', String(errs.length));
     document.body.setAttribute('data-bad-num', String(bad));

@@ -828,6 +828,183 @@ function buildShikaku(level){
   return { kind:'shikaku', w:p.w, h:p.h, clues:p.clues, sol:p.rects };
 }
 
+/* ---------- 完美立方体（体素） ---------- */
+var DIR6 = [[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]];
+var CUBE_ROT = (function(){
+  var perms=[[0,1,2],[0,2,1],[1,0,2],[1,2,0],[2,0,1],[2,1,0]];
+  var sg=[1,-1,-1,1,1,-1], out=[], i, m;
+  for(i=0;i<6;i++){
+    for(m=0;m<8;m++){
+      var s=[ (m&1)?-1:1, (m&2)?-1:1, (m&4)?-1:1 ];
+      if(sg[i]*s[0]*s[1]*s[2]!==1) continue;
+      out.push({p:perms[i], s:s});
+    }
+  }
+  return out;
+})();
+function polyNorm(cells){
+  var mx=1e9,my=1e9,mz=1e9,i,c;
+  for(i=0;i<cells.length;i++){ c=cells[i]; if(c[0]<mx)mx=c[0]; if(c[1]<my)my=c[1]; if(c[2]<mz)mz=c[2]; }
+  var o=[];
+  for(i=0;i<cells.length;i++) o.push([cells[i][0]-mx, cells[i][1]-my, cells[i][2]-mz]);
+  o.sort(function(a,b){ return a[0]-b[0] || a[1]-b[1] || a[2]-b[2]; });
+  return o;
+}
+function polyKey(cells){
+  var o=polyNorm(cells), i, s='';
+  for(i=0;i<o.length;i++) s+=o[i][0]+','+o[i][1]+','+o[i][2]+';';
+  return s;
+}
+function polyRot(cells, r){
+  var o=[],i,c;
+  for(i=0;i<cells.length;i++){ c=cells[i]; o.push([ r.s[0]*c[r.p[0]], r.s[1]*c[r.p[1]], r.s[2]*c[r.p[2]] ]); }
+  return o;
+}
+function polyCanon(cells){
+  var best=null,i,k;
+  for(i=0;i<CUBE_ROT.length;i++){ k=polyKey(polyRot(cells,CUBE_ROT[i])); if(best===null||k<best) best=k; }
+  return best;
+}
+function polyConn(cells){
+  if(!cells.length) return false;
+  var key={}, seen={}, i, j, c;
+  for(i=0;i<cells.length;i++){ c=cells[i]; key[c[0]+','+c[1]+','+c[2]]=1; }
+  var st=[cells[0]], n=0;
+  seen[cells[0][0]+','+cells[0][1]+','+cells[0][2]]=1;
+  while(st.length){
+    var q=st.pop(); n++;
+    for(j=0;j<6;j++){
+      var p=[q[0]+DIR6[j][0], q[1]+DIR6[j][1], q[2]+DIR6[j][2]];
+      var kk=p[0]+','+p[1]+','+p[2];
+      if(key[kk]&&!seen[kk]){ seen[kk]=1; st.push(p); }
+    }
+  }
+  return n===cells.length;
+}
+function polyMutate(cells){
+  var i, j, t;
+  for(t=0;t<80;t++){
+    var ri=(Math.random()*cells.length)|0;
+    var keep=[];
+    for(i=0;i<cells.length;i++) if(i!==ri) keep.push(cells[i]);
+    if(!polyConn(keep)) continue;
+    var set={};
+    for(i=0;i<keep.length;i++) set[keep[i][0]+','+keep[i][1]+','+keep[i][2]]=1;
+    var spots=[];
+    for(i=0;i<keep.length;i++){
+      for(j=0;j<6;j++){
+        var p=[keep[i][0]+DIR6[j][0], keep[i][1]+DIR6[j][1], keep[i][2]+DIR6[j][2]];
+        var kk=p[0]+','+p[1]+','+p[2];
+        if(!set[kk]){ set[kk]=1; spots.push(p); }
+      }
+    }
+    if(!spots.length) continue;
+    var add=spots[(Math.random()*spots.length)|0];
+    var out=keep.concat([add]);
+    if(polyConn(out)) return out;
+  }
+  return null;
+}
+function cubeCarve(n, size){
+  var removed={}, out=[], step, x, y, z, cands, i;
+  for(step=0; step<size; step++){
+    cands=[];
+    for(x=0;x<n;x++) for(y=0;y<n;y++) for(z=0;z<n;z++){
+      if(removed[x+','+y+','+z]) continue;
+      var ok=(x===n-1||removed[(x+1)+','+y+','+z])
+          && (y===n-1||removed[x+','+(y+1)+','+z])
+          && (z===n-1||removed[x+','+y+','+(z+1)]);
+      if(ok) cands.push([x,y,z]);
+    }
+    if(!cands.length) break;
+    var p=cands[(Math.random()*cands.length)|0];
+    removed[p[0]+','+p[1]+','+p[2]]=1;
+    out.push(p);
+  }
+  return out;
+}
+var VOX_TOP='#f7cfae', VOX_LEFT='#c96a3c', VOX_RIGHT='#e28d5b', VOX_EDGE='#8a4a24';
+function voxelSVG(cells){
+  var A=0.8660, B=0.5, E=1, PAD=0.08;
+  var pts=[], i, c, sx, sy;
+  for(i=0;i<cells.length;i++){
+    c=cells[i];
+    sx=(c[0]-c[1])*A; sy=(c[0]+c[1])*B - c[2]*E;
+    pts.push({x:sx, y:sy, d:c[0]+c[1]+c[2]});
+  }
+  var mnX=1e9, mxX=-1e9, mnY=1e9, mxY=-1e9;
+  for(i=0;i<pts.length;i++){
+    if(pts[i].x-A<mnX) mnX=pts[i].x-A;
+    if(pts[i].x+A>mxX) mxX=pts[i].x+A;
+    if(pts[i].y-B<mnY) mnY=pts[i].y-B;
+    if(pts[i].y+B+E>mxY) mxY=pts[i].y+B+E;
+  }
+  var W=mxX-mnX+PAD*2, H=mxY-mnY+PAD*2;
+  pts.sort(function(p,q){ return p.d-q.d; });
+  function r2(v){ return Math.round(v*1000)/1000; }
+  var s='<svg viewBox="0 0 '+r2(W)+' '+r2(H)+'" xmlns="http://www.w3.org/2000/svg">';
+  var st=' stroke="'+VOX_EDGE+'" stroke-opacity=".28" stroke-width=".022" stroke-linejoin="round"';
+  for(i=0;i<pts.length;i++){
+    var px=pts[i].x-mnX+PAD, py=pts[i].y-mnY+PAD;
+    s+='<path d="M'+r2(px)+','+r2(py-B)+'L'+r2(px+A)+','+r2(py)+'L'+r2(px)+','+r2(py+B)+'L'+r2(px-A)+','+r2(py)+'Z" fill="'+VOX_TOP+'"'+st+'/>';
+    s+='<path d="M'+r2(px-A)+','+r2(py)+'L'+r2(px)+','+r2(py+B)+'L'+r2(px)+','+r2(py+B+E)+'L'+r2(px-A)+','+r2(py+E)+'Z" fill="'+VOX_LEFT+'"'+st+'/>';
+    s+='<path d="M'+r2(px+A)+','+r2(py)+'L'+r2(px)+','+r2(py+B)+'L'+r2(px)+','+r2(py+B+E)+'L'+r2(px+A)+','+r2(py+E)+'Z" fill="'+VOX_RIGHT+'"'+st+'/>';
+  }
+  s+='</svg>';
+  return s;
+}
+function tryPerfect(level, size){
+  var n=3, hole=cubeCarve(n,size), i;
+  if(hole.length!==size) return null;
+  var hset={};
+  for(i=0;i<hole.length;i++) hset[hole[i].join(',')]=1;
+  var remain=[], x, y, z;
+  for(x=0;x<n;x++) for(y=0;y<n;y++) for(z=0;z<n;z++) if(!hset[x+','+y+','+z]) remain.push([x,y,z]);
+  var pieceKey=polyCanon(hole);
+  var correct=hole;
+  if(level>=5) correct=polyRot(hole, CUBE_ROT[(Math.random()*24)|0]);
+  var opts=[{cells:correct, ok:true}];
+  var used={}; used[pieceKey]=1;
+  var guard=0, d, dk;
+  while(opts.length<4 && guard++<60){
+    d=polyMutate(hole);
+    if(!d) continue;
+    dk=polyCanon(d);
+    if(used[dk]) continue;
+    used[dk]=1; opts.push({cells:d, ok:false});
+  }
+  guard=0;
+  while(opts.length<4 && guard++<400){
+    var rnd=[[(Math.random()*3)|0,(Math.random()*3)|0,(Math.random()*3)|0]];
+    while(rnd.length<size){
+      var base=rnd[(Math.random()*rnd.length)|0], dr=DIR6[(Math.random()*6)|0];
+      var p=[base[0]+dr[0], base[1]+dr[1], base[2]+dr[2]], dup=false, j;
+      for(j=0;j<rnd.length;j++) if(rnd[j][0]===p[0]&&rnd[j][1]===p[1]&&rnd[j][2]===p[2]) dup=true;
+      if(!dup) rnd.push(p);
+    }
+    var rk=polyCanon(rnd);
+    if(used[rk]) continue;
+    used[rk]=1; opts.push({cells:rnd, ok:false});
+  }
+  if(opts.length<4) return null;
+  shuffle(opts);
+  var oh=[], ok2=[];
+  for(i=0;i<opts.length;i++){ oh.push({html:voxelSVG(opts[i].cells), ok:opts[i].ok}); ok2.push(polyCanon(opts[i].cells)); }
+  return { kind:'shape', prompt:'还差一块才能补成完整立方体，哪一块正好？（方块可以转）', board:voxelSVG(remain), options:oh, pieceKey:pieceKey, optKeys:ok2 };
+}
+function buildPerfect(level){
+  var size=[4,4,4,5,5,5,6,6][Math.min(7,Math.max(0,level))];
+  for(var a=0;a<40;a++){
+    var q=tryPerfect(level, size);
+    if(q) return q;
+  }
+  for(var b=0;b<40;b++){
+    var q2=tryPerfect(level, 5);
+    if(q2) return q2;
+  }
+  return null;
+}
+
 /* ---------- 题型表 ---------- */
 var GAMES = {
   rotate: {
@@ -874,6 +1051,11 @@ var GAMES = {
     name:'方形拼图', sub:'数字＝方框的格数，把整盘切开', tint:'#e8e0f8', ink:'#6b4fa8', make: buildShikaku,
     icon:'<svg viewBox="0 0 32 32"><rect x="3" y="3" width="26" height="26" rx="5" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M16 3v26M3 16h26" stroke="currentColor" stroke-width="1.6" opacity=".4"/><rect x="4.5" y="4.5" width="11" height="11" rx="2.5" fill="currentColor"/><text x="10" y="13.4" text-anchor="middle" font-size="9" font-weight="800" fill="#fffdf8">4</text></svg>',
     wrongTip:''
+  },
+  perfect: {
+    name:'完美立方体', sub:'缺的那一块，是哪块补上的', tint:'#ddf0e4', ink:'#1f7a5c', make: buildPerfect,
+    icon:'<svg viewBox="0 0 32 32"><path d="M16 3l12 6.5-12 6.5-12-6.5z" fill="currentColor" opacity=".95"/><path d="M4 9.5l12 6.5v13L4 22.5z" fill="currentColor" opacity=".6"/><path d="M28 9.5l-12 6.5v13l12-6.5z" fill="currentColor" opacity=".8"/><path d="M16 9.5l6 3.25-6 3.25-6-3.25z" fill="#ddf0e4"/></svg>',
+    wrongTip:'缺口是凹进去的，先看它往哪几个方向伸，再挑形状；方块可以转。'
   }
 };
 var TOTAL = 8;
@@ -913,7 +1095,7 @@ function renderHome(){
     +     '<span class="ic" style="background:#ffd9bd;color:#c9552e">'+BOLT+'</span>'
     +     '<span class="txt"><b>冲刺 60 秒</b><span>三种题混着来，答错扣 3 秒'+(best?' · 最好 '+best+' 题':'')+'</span></span>'
     +     '<span class="chev">&#8250;</span></button>'
-    +   cardHtml('connect')+cardHtml('shikaku')+cardHtml('stroke')+cardHtml('spin')+cardHtml('shadow')+cardHtml('flash')+cardHtml('cubes')+cardHtml('numbers')
+    +   cardHtml('connect')+cardHtml('shikaku')+cardHtml('stroke')+cardHtml('spin')+cardHtml('shadow')+cardHtml('flash')+cardHtml('cubes')+cardHtml('perfect')+cardHtml('numbers')
     + '</div>'
     + '<p class="tip">冲刺有倒计时；下面几个慢慢来，答错可以再想。</p>'
     + '</div>';
@@ -1645,6 +1827,7 @@ function renderResult(){
            : S.game==='stroke' ? '八张图都一笔走完了，路是先在脑子里铺的。'
            : S.game==='connect' ? '八张网都连满了，一格没剩。'
            : S.game==='shikaku' ? '八张格子都切开了，每个数都刚好。'
+           : S.game==='perfect' ? '八次都补上了，缺的那块你心里先转了一遍。'
            : s>=8 ? '八题全中，一次都没绕弯。'
            : s>=6 ? '很稳，节奏对了。'
            : s>=3 ? '有几题在脑子里转圈，再来一轮就顺了。'
@@ -1669,7 +1852,7 @@ btnMute.addEventListener('click', function(){
 });
 
 /* ---------- 调试入口（可 ?g=rotate 直接进题型） ---------- */
-window.TG = { build:{ rotate:buildRotate, cubes:buildCubes, numbers:buildNumbers, spin:buildSpin, flash:buildFlash, stroke:buildStroke, shadow:buildShadow, connect:buildConnect, shikaku:buildShikaku }, canonOf:canonOf, iso:isoSVG, shape:shapeSVG, shkCount:shkCount };
+window.TG = { build:{ rotate:buildRotate, cubes:buildCubes, numbers:buildNumbers, spin:buildSpin, flash:buildFlash, stroke:buildStroke, shadow:buildShadow, connect:buildConnect, shikaku:buildShikaku, perfect:buildPerfect }, canonOf:canonOf, iso:isoSVG, shape:shapeSVG, shkCount:shkCount };
 
 var qs = new URLSearchParams(location.search);
 var g0 = qs.get('g');
