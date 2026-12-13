@@ -1086,6 +1086,7 @@ function cardHtml(key){
 }
 var BOLT = '<svg viewBox="0 0 32 32" fill="currentColor"><path d="M18.5 2 6 18.2h7.2L11 30l12-16.4h-7.1z"/></svg>';
 function renderHome(){
+  if(LIM.locked){ renderLock(); return; }
   hudTitle.textContent='思维小馆';
   var best = store.get('tg.best',0)||0;
   stage.innerHTML = '<div class="home">'
@@ -1097,7 +1098,7 @@ function renderHome(){
     +     '<span class="chev">&#8250;</span></button>'
     +   cardHtml('connect')+cardHtml('shikaku')+cardHtml('stroke')+cardHtml('spin')+cardHtml('shadow')+cardHtml('flash')+cardHtml('cubes')+cardHtml('perfect')+cardHtml('numbers')
     + '</div>'
-    + '<p class="tip">冲刺有倒计时；下面几个慢慢来，答错可以再想。</p>'
+    + '<p class="tip">冲刺有倒计时；下面几个慢慢来，答错可以再想。<br>今天还能玩 '+Math.max(0,Math.ceil(limLeft()/60))+' 分钟</p>'
     + '</div>';
   var btns = stage.querySelectorAll('[data-g]'), i;
   for(i=0;i<btns.length;i++){
@@ -1112,11 +1113,13 @@ var GAME_KEYS = ['rotate','cubes','numbers'];
 var SPRINT_SECONDS = 60;
 
 function startGame(key){
+  if(LIM.locked){ renderLock(); return; }
   stopTimer();
   S.mode='classic'; S.game=key; S.idx=0; S.stars=0; S.locked=false; S.hadWrong=false; S.combo=0;
   nextQuestion();
 }
 function startSprint(){
+  if(LIM.locked){ renderLock(); return; }
   S.mode='sprint'; S.game=null; S.idx=0; S.stars=0; S.locked=false; S.hadWrong=false;
   S.score=0; S.combo=0; S.bestCombo=0;
   S.sprintEnd = Date.now() + SPRINT_SECONDS*1000;
@@ -1844,6 +1847,86 @@ function renderResult(){
 }
 
 /* ---------- 顶栏 ---------- */
+/* ---------- 每天 15 分钟 ---------- */
+var DAILY_MIN = 15, EXTRA_STEP = 10;
+function pad2(n){ return n<10 ? '0'+n : ''+n; }
+function limDate(){ var d=new Date(); return d.getFullYear()+'-'+pad2(d.getMonth()+1)+'-'+pad2(d.getDate()); }
+var LIM = (function(){
+  var o = store.get('tg.limit', null);
+  if(!o || typeof o.used!=='number' || o.date!==limDate()) o = { date:limDate(), used:0, extra:0 };
+  if(typeof o.extra!=='number') o.extra = 0;
+  o.t = Date.now(); o.warned = 0; o.lastAct = Date.now();
+  o.locked = (DAILY_MIN*60 + o.extra - o.used) <= 0;
+  return o;
+})();
+function limSave(){ store.set('tg.limit', { date:LIM.date, used:LIM.used, extra:LIM.extra }); }
+function limLeft(){ return DAILY_MIN*60 + LIM.extra - LIM.used; }
+function limInGame(){ return !!stage.querySelector('.play, .result'); }
+function renderLock(){
+  hudTitle.textContent = '今天玩够了';
+  stage.innerHTML = '<div class="result">'
+    + '<div class="big">&#127769;</div>'
+    + '<div class="score">明天再来</div>'
+    + '<p class="word">今天的 '+DAILY_MIN+' 分钟用完了。<br>去外面跑一跑，或者翻两页书，明天这里还在。</p>'
+    + '<p class="tip">已经攒了 '+totalStars+' 颗星</p>'
+    + '</div>';
+}
+function limLock(){
+  if(LIM.locked) return;
+  LIM.locked = true;
+  stopTimer();
+  S.mode = 'over'; S.locked = true;
+  renderLock();
+}
+function limTick(){
+  var now = Date.now(), d = limDate();
+  if(d !== LIM.date){
+    var wasLocked = (hudTitle.textContent === '今天玩够了');
+    LIM = { date:d, used:0, extra:0, t:now, warned:0, locked:false, lastAct:now };
+    limSave();
+    if(wasLocked) renderHome();
+    return;
+  }
+  var dt = (now - LIM.t)/1000;
+  LIM.t = now;
+  if(!(dt > 0)) dt = 0;
+  if(dt > 6) dt = 6;
+  if(document.visibilityState === 'visible' && !LIM.locked && limInGame() && (now - LIM.lastAct) < 90000){
+    LIM.used += dt;
+    limSave();
+  }
+  var left = limLeft();
+  if(left <= 180 && left > 0 && !LIM.warned){
+    LIM.warned = 1;
+    var h = document.getElementById('hint');
+    if(h){ h.textContent = '今天还剩 3 分钟'; h.classList.add('on'); }
+  }
+  if(left <= 0) limLock();
+}
+setInterval(limTick, 1000);
+document.addEventListener('pointerdown', function(){ LIM.lastAct = Date.now(); }, true);
+(function(){
+  var el = document.querySelector('.hud-star'), tid = null;
+  if(!el) return;
+  function cancel(){ if(tid){ clearTimeout(tid); tid = null; } }
+  el.addEventListener('pointerdown', function(){
+    if(tid) clearTimeout(tid);
+    tid = setTimeout(function(){
+      tid = null;
+      LIM.extra += EXTRA_STEP*60;
+      LIM.locked = false;
+      LIM.warned = 0;
+      limSave();
+      renderHome();
+      var tip = stage.querySelector('.tip');
+      if(tip) tip.textContent = '家长解锁：今天再加 '+EXTRA_STEP+' 分钟';
+    }, 2500);
+  });
+  el.addEventListener('pointerup', cancel);
+  el.addEventListener('pointercancel', cancel);
+  el.addEventListener('pointerleave', cancel);
+})();
+
 $('#btnBack').addEventListener('click', function(){ SFX.tap(); renderHome(); });
 btnMute.addEventListener('click', function(){
   muted = !muted; store.set('tg.muted',muted);
