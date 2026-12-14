@@ -191,6 +191,29 @@
     }
     log.push('perfect 结构错误: ' + badVox + ' / 缺口形状种类: ' + Object.keys(voxShapes).length + ' / why: ' + voxWhy);
 
+    // 天平：两边必须真的一样重，图上画的数量必须和数据一致，答案唯一
+    var badBal = 0, balWhy = '', balK = {};
+    for(var i11=0;i11<120;i11++){
+      var q11 = TG.build.balance(i11%8);
+      var D = q11.data;
+      if(D.a*D.k + D.b !== D.c*D.k + D.d){ badBal++; balWhy=balWhy||'notBalanced'; continue; }
+      if(D.a<=D.c){ badBal++; balWhy=balWhy||'noCancel'; }
+      if(D.a<1 || D.c<1){ badBal++; balWhy=balWhy||'emptyCircle'; }
+      var nc11 = (q11.board.match(/<circle/g)||[]).length - 1;
+      var nr11 = (q11.board.match(/<rect/g)||[]).length - 4;
+      if(nc11 !== D.a+D.c){ badBal++; balWhy=balWhy||('circles '+nc11+'/'+(D.a+D.c)); }
+      if(nr11 !== D.b+D.d){ badBal++; balWhy=balWhy||('squares '+nr11+'/'+(D.b+D.d)); }
+      if(q11.options.length!==4){ badBal++; balWhy=balWhy||'optCount'; continue; }
+      if(q11.options.filter(function(o){return o.ok;}).length!==1){ badBal++; balWhy=balWhy||'okCount'; }
+      var vv11 = q11.options.map(function(o){ return parseInt(o.html.replace(/[^0-9]/g,''),10); });
+      if(new Set(vv11).size!==4){ badBal++; balWhy=balWhy||'dupOpt'; }
+      var ci11 = q11.options.map(function(o){return o.ok;}).indexOf(true);
+      if(vv11[ci11]!==D.k){ badBal++; balWhy=balWhy||'okMismatch'; }
+      if(/NaN|undefined|Infinity/.test(q11.board)){ badBal++; balWhy=balWhy||'badValue'; }
+      balK[D.k]=1;
+    }
+    log.push('balance 结构错误: ' + badBal + ' / 答案种类: ' + Object.keys(balK).length + ' / why: ' + balWhy);
+
     document.body.setAttribute('data-done','1');
     document.body.setAttribute('data-errors', String(errs.length));
     document.body.setAttribute('data-bad-num', String(bad));

@@ -40,7 +40,7 @@ body{
   .home>*:first-child{margin-top:auto}
   .home>*:last-child{margin-bottom:auto}
   @media (min-aspect-ratio:4/3) and (min-width:760px){
-    .home{max-width:840px}
+    .home{max-width:840px;gap:12px;padding-bottom:1.5vh}
     .home .cards{display:grid;grid-template-columns:1fr 1fr;gap:10px}
     .home .carditem{padding:12px 15px}
   }
@@ -61,6 +61,7 @@ body{
 .play[data-layout="num"] .qbody{grid-template-rows:auto auto auto auto;align-content:center;gap:14px}
 .play[data-layout="num"] .opts{width:100%;max-width:640px;margin:0 auto}
 .play[data-layout="num"] .opt{min-height:clamp(96px,15vh,152px)}
+.play[data-layout="num"] .board svg{max-width:min(94vw,640px);max-height:min(46vh,340px)}
 .play[data-layout="num"] .seq{margin:6px 0}
 .bar{height:6px;border-radius:99px;background:#ece0cc;overflow:hidden;flex:0 0 auto;margin-top:2px}
 .bar i{display:block;height:100%;width:0;border-radius:99px;background:linear-gradient(90deg,#f0a92b,#e2703f);transition:width .35s ease}
@@ -513,6 +514,84 @@ function buildNumbers(level){
   var opts=[];
   for(i=0;i<nums.length;i++) opts.push({ html:'<span class="big">'+nums[i]+'</span>', ok: nums[i]===ans });
   return { kind:'num', prompt:'下一个数是几？', board: board, options: opts };
+}
+
+/* ---------- 天平推理 ---------- */
+var BAL_C='#e2703f', BAL_S='#3f7fd6';
+function balN(v){ return Math.round(v*10)/10; }
+function balItem(kind, cx, cy, r){
+  if(kind==='c') return '<circle cx="'+balN(cx)+'" cy="'+balN(cy)+'" r="'+balN(r)+'" fill="'+BAL_C+'" stroke="#fffaf1" stroke-width="'+balN(r*0.24)+'"/>';
+  return '<rect x="'+balN(cx-r)+'" y="'+balN(cy-r)+'" width="'+balN(r*2)+'" height="'+balN(r*2)+'" rx="'+balN(r*0.3)+'" fill="'+BAL_S+'" stroke="#fffaf1" stroke-width="'+balN(r*0.24)+'"/>';
+}
+function balPan(cx, list){
+  var s='', n=list.length;
+  s += '<path d="M'+cx+',91 L'+(cx-54)+',202 M'+cx+',91 L'+(cx+54)+',202" stroke="#c3b09a" stroke-width="4" stroke-linecap="round"/>';
+  s += '<rect x="'+(cx-80)+'" y="202" width="160" height="34" rx="15" fill="#f4e6cf" stroke="#d9c4a6" stroke-width="3"/>';
+  if(n){
+    var rows = n<=4 ? 1 : 2;
+    var r = n<=4 ? Math.min(20, 136/(n*2)) : 16;
+    var perRow = rows===1 ? n : Math.ceil(n/2);
+    var gap = 6;
+    var idx=0, row, cnt, j, total, cy2, cx2;
+    for(row=0; row<rows; row++){
+      cnt = Math.min(perRow, n-idx);
+      total = cnt*(r*2+gap)-gap;
+      cy2 = 228 - r - (rows-1-row)*(r*2+1);
+      for(j=0;j<cnt;j++){
+        cx2 = cx - total/2 + r + j*(r*2+gap);
+        s += balItem(list[idx++], cx2, cy2, r);
+      }
+    }
+  }
+  s += '<path d="M'+(cx-64)+',231 L'+(cx+64)+',231" stroke="#d9c4a6" stroke-width="3" stroke-linecap="round" opacity=".95"/>';
+  return s;
+}
+function balanceSVG(left, right){
+  var s='<svg viewBox="0 0 640 300" xmlns="http://www.w3.org/2000/svg">';
+  s += '<ellipse cx="320" cy="286" rx="92" ry="9" fill="#eadfcc"/>';
+  s += '<path d="M262,262 L378,262 L398,286 L242,286 Z" fill="#c9b49a"/>';
+  s += '<rect x="314" y="92" width="12" height="172" rx="5" fill="#c9b49a"/>';
+  s += '<rect x="140" y="86" width="360" height="10" rx="5" fill="#a8927a"/>';
+  s += '<circle cx="320" cy="91" r="11" fill="#8d7759"/>';
+  s += balPan(140, left);
+  s += balPan(500, right);
+  s += '</svg>';
+  return s;
+}
+function buildBalance(level){
+  var cfg = [[1,2,3],[1,3,5],[2,2,3],[2,3,4],[1,4,6],[2,3,4],[3,2,3],[2,4,5]][Math.min(7,Math.max(0,level))];
+  var m=cfg[0], kMin=cfg[1], kMax=cfg[2];
+  var k=2,c=1,b=0,a=2,d=2,g=0,ok=false,i,v,j;
+  while(g++<500 && !ok){
+    k = kMin + ((Math.random()*(kMax-kMin+1))|0);
+    c = 1 + ((Math.random()*3)|0);
+    b = (Math.random()*3)|0;
+    a = c + m;
+    d = b + m*k;
+    ok = (a+b<=8) && (c+d<=8) && d<=8;
+  }
+  if(!ok){ m=1; k=2; c=1; b=0; a=2; d=2; }
+  var left=[], right=[];
+  for(i=0;i<a;i++) left.push('c');
+  for(i=0;i<b;i++) left.push('s');
+  for(i=0;i<c;i++) right.push('c');
+  for(i=0;i<d;i++) right.push('s');
+  var cands=[k+1,k-1,m*k,k+2,Math.max(1,k-2),m*k+1], nums=[k], seen={};
+  seen[k]=1;
+  for(j=0;j<cands.length && nums.length<4;j++){
+    v=cands[j];
+    if(v<1 || v>12 || seen[v]) continue;
+    seen[v]=1; nums.push(v);
+  }
+  var g2=0;
+  while(nums.length<4 && g2++<60){
+    v = 1 + ((Math.random()*11)|0);
+    if(!seen[v]){ seen[v]=1; nums.push(v); }
+  }
+  nums = shuffle(nums);
+  var opts=[];
+  for(i=0;i<nums.length;i++) opts.push({ html:'<span class="big">'+nums[i]+'</span>', ok: nums[i]===k });
+  return { kind:'num', prompt:'天平两边一样重：一个圆 = 几个方块？', board: balanceSVG(left,right), options: opts, data:{a:a,b:b,c:c,d:d,k:k,m:m} };
 }
 
 /* ---------- 转个身（拖动旋转） & 闪记 ---------- */
@@ -1085,6 +1164,11 @@ var GAMES = {
     name:'完美立方体', sub:'缺的那一块，是哪块补上的', tint:'#ddf0e4', ink:'#1f7a5c', make: buildPerfect,
     icon:'<svg viewBox="0 0 32 32"><path d="M16 3l12 6.5-12 6.5-12-6.5z" fill="currentColor" opacity=".95"/><path d="M4 9.5l12 6.5v13L4 22.5z" fill="currentColor" opacity=".6"/><path d="M28 9.5l-12 6.5v13l12-6.5z" fill="currentColor" opacity=".8"/><path d="M16 9.5l6 3.25-6 3.25-6-3.25z" fill="#ddf0e4"/></svg>',
     wrongTip:'缺口是凹进去的，先看它往哪几个方向伸，再挑形状；方块可以转。'
+  },
+  balance: {
+    name:'天平', sub:'两边去掉一样的，剩下的就是答案', tint:'#fdeccf', ink:'#b07a1f', make: buildBalance,
+    icon:'<svg viewBox="0 0 32 32"><path d="M16 6v20M9 26h14" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M4 9h24" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><circle cx="16" cy="9" r="2.2" fill="currentColor"/><path d="M1 15h10l-1.5 3.2h-7z" fill="currentColor" opacity=".85"/><path d="M21 15h10l-1.5 3.2h-7z" fill="currentColor" opacity=".85"/><path d="M4 9v3.2M28 9v3.2" stroke="currentColor" stroke-width="1.6"/></svg>',
+    wrongTip:'两边同时拿走一样多的东西，天平还是平的。先把两边都有的划掉，再看剩下什么。'
   }
 };
 var TOTAL = 8;
@@ -1125,7 +1209,7 @@ function renderHome(){
     +     '<span class="ic" style="background:#ffd9bd;color:#c9552e">'+BOLT+'</span>'
     +     '<span class="txt"><b>冲刺 60 秒</b><span>三种题混着来，答错扣 3 秒'+(best?' · 最好 '+best+' 题':'')+'</span></span>'
     +     '<span class="chev">&#8250;</span></button>'
-    +   cardHtml('connect')+cardHtml('shikaku')+cardHtml('stroke')+cardHtml('spin')+cardHtml('shadow')+cardHtml('flash')+cardHtml('cubes')+cardHtml('perfect')+cardHtml('numbers')
+    +   cardHtml('connect')+cardHtml('shikaku')+cardHtml('stroke')+cardHtml('spin')+cardHtml('shadow')+cardHtml('flash')+cardHtml('cubes')+cardHtml('perfect')+cardHtml('numbers')+cardHtml('balance')
     + '</div>'
     + '<p class="tip">冲刺有倒计时；下面几个慢慢来，答错可以再想。<br>今天还能玩 '+Math.max(0,Math.ceil(limLeft()/60))+' 分钟</p>'
     + '</div>';
@@ -1860,6 +1944,7 @@ function renderResult(){
            : S.game==='connect' ? '八张网都连满了，一格没剩。'
            : S.game==='shikaku' ? '八张格子都切开了，每个数都刚好。'
            : S.game==='perfect' ? '八次都补上了，缺的那块你心里先转了一遍。'
+           : S.game==='balance' ? '八架天平都称明白了：两边去掉一样的，剩下的就是答案。'
            : s>=8 ? '八题全中，一次都没绕弯。'
            : s>=6 ? '很稳，节奏对了。'
            : s>=3 ? '有几题在脑子里转圈，再来一轮就顺了。'
@@ -1982,7 +2067,7 @@ btnMute.addEventListener('click', function(){
 });
 
 /* ---------- 调试入口（可 ?g=rotate 直接进题型） ---------- */
-window.TG = { build:{ rotate:buildRotate, cubes:buildCubes, numbers:buildNumbers, spin:buildSpin, flash:buildFlash, stroke:buildStroke, shadow:buildShadow, connect:buildConnect, shikaku:buildShikaku, perfect:buildPerfect }, canonOf:canonOf, iso:isoSVG, shape:shapeSVG, shkCount:shkCount };
+window.TG = { build:{ rotate:buildRotate, cubes:buildCubes, numbers:buildNumbers, spin:buildSpin, flash:buildFlash, stroke:buildStroke, shadow:buildShadow, connect:buildConnect, shikaku:buildShikaku, perfect:buildPerfect, balance:buildBalance }, canonOf:canonOf, iso:isoSVG, shape:shapeSVG, shkCount:shkCount };
 
 var qs = new URLSearchParams(location.search);
 var g0 = qs.get('g');
